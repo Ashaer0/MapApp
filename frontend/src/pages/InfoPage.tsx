@@ -294,6 +294,7 @@ export default function InfoPage({ page }: { page: InfoPageName }) {
             {t.pageNames[p]}
           </a>
         ))}
+        <a href={lang === 'ar' ? '/articles?lang=ar' : '/articles'}>{lang === 'ar' ? 'مقالات' : 'Articles'}</a>
       </nav>
 
       <main className="info-body">

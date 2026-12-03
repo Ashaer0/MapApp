@@ -83,6 +83,7 @@ export default function Sidebar({ view, onView, newCount, countries, country, on
 
       {/* Links to the About, Contact and Privacy pages, at the bottom of the panel */}
       <footer className="side-foot">
+        <a href="/articles">Articles</a>
         <a href="/about">About</a>
         <a href="/contact">Contact</a>
         <a href="/privacy">Privacy</a>

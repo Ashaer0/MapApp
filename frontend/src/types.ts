@@ -321,3 +321,38 @@ export interface MapImportResult {
   invalid: number
   fileIcons: number // bases and frontline pins that got their icon from the KMZ
 }
+// ---------- Articles (written by the team, /articles on the site) ----------
+
+export type ArticleStatus = 'draft' | 'published'
+
+// One article in the list (GET /api/articles): no text, only what the card needs
+export interface ArticleSummary {
+  id: number
+  title: string
+  summary: string
+  lang: 'en' | 'ar'
+  cover_image_id: number | null
+  published_at: string | null
+}
+
+// One article with its text (GET /api/articles/:id)
+export interface Article extends ArticleSummary {
+  body: string
+  updated_at: string
+}
+
+// What the admin sees (GET /api/articles/admin)
+export interface AdminArticle extends Article {
+  status: ArticleStatus
+  created_at: string
+}
+
+// What the admin sends to write or change an article (POST / PUT /api/articles)
+export interface ArticleInput {
+  title: string
+  summary: string
+  body: string
+  lang: 'en' | 'ar'
+  cover_image_id: number | null
+  status: ArticleStatus
+}
