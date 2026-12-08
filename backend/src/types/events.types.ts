@@ -34,6 +34,8 @@ export interface CreateEventInput {
 export interface AdminEvent {
   id: number;
   title: string;
+  event_type_id: number;
+  description: string | null;
   occurred_at: Date;
   status: EventStatus;
   type_name: string;

@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "w3map",
+    "slug": "w3map",
+    "scheme": "w3map",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0e1217",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "net.w3map.app"
+    },
+    "android": {
+      "package": "net.w3map.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0e1217",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-image",
+      "expo-web-browser",
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose pictures for articles.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
