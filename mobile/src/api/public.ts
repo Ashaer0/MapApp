@@ -43,8 +43,10 @@ export async function fetchNews(lang?: 'en' | 'ar', country?: string): Promise<N
   return (await api.get<NewsItem[]>('/news', { params: { lang, country } })).data
 }
 
-export async function fetchArticles(): Promise<ArticleSummary[]> {
-  return (await api.get<ArticleSummary[]>('/articles')).data
+// Published articles, newest first, ARTICLES_PAGE_SIZE per page. country / lang: '' = all.
+export const ARTICLES_PAGE_SIZE = 20
+export async function fetchArticles(page = 1, country = '', lang = ''): Promise<ArticleSummary[]> {
+  return (await api.get<ArticleSummary[]>('/articles', { params: { page, country: country || undefined, lang: lang || undefined } })).data
 }
 
 export async function fetchArticle(id: number): Promise<Article> {

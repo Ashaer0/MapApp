@@ -20,5 +20,6 @@ or with EAS: `npx eas build --profile development`.
 ## Notes
 
 - The backend needs `backend/sql/articles.sql` run once (articles tables).
+- Article text is HTML on the backend (the website uses a rich editor). In the app, admins edit it as simple Markdown; it is turned to HTML when saved.
 - Drawing frontlines by hand is only on the website. In the app, frontlines come from KML / KMZ upload (Admin → Frontlines or Import map).
 - `npm run typecheck` checks the types.

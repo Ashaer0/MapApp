@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { Image } from 'expo-image'
-import { articleImagePath, fetchArticles } from '../../api/public'
+import { ARTICLES_PAGE_SIZE, articleImagePath, fetchArticles } from '../../api/public'
 import { absoluteUrl } from '../../api/client'
 import { Loading, Muted } from '../../components/ui'
 import { useLang } from '../../lib/i18n'
@@ -16,15 +16,36 @@ export default function ArticlesScreen() {
   const [articles, setArticles] = useState<ArticleSummary[] | null>(null)
   const [error, setError] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [page, setPage] = useState(1)
+  const [more, setMore] = useState(false) // the last page was full: there may be older ones
+  const [loadingMore, setLoadingMore] = useState(false)
 
   const load = useCallback(async () => {
     try {
-      setArticles(await fetchArticles())
+      const first = await fetchArticles(1)
+      setArticles(first)
+      setPage(1)
+      setMore(first.length === ARTICLES_PAGE_SIZE)
       setError(false)
     } catch {
       setError(true)
     }
   }, [])
+
+  async function loadMore() {
+    if (!more || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const next = await fetchArticles(page + 1)
+      setArticles((list) => [...(list ?? []), ...next.filter((a) => !list?.some((b) => b.id === a.id))])
+      setPage(page + 1)
+      setMore(next.length === ARTICLES_PAGE_SIZE)
+    } catch {
+      // stays as it is; scrolling again tries again
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   useEffect(() => {
     load()
@@ -36,6 +57,9 @@ export default function ArticlesScreen() {
       contentContainerStyle={{ padding: space.lg, gap: space.lg }}
       data={articles ?? []}
       keyExtractor={(a) => String(a.id)}
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={loadingMore ? <Loading /> : undefined}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -55,7 +79,7 @@ export default function ArticlesScreen() {
         </>
       }
       renderItem={({ item }) => {
-        const rtl = item.lang === 'ar'
+        const rtl = item.language === 'ar'
         return (
           <Pressable
             style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }]}
@@ -68,7 +92,7 @@ export default function ArticlesScreen() {
             <View style={{ padding: space.md, gap: 4 }}>
               <Text style={[styles.title, { textAlign: rtl ? 'right' : 'left' }]}>{item.title}</Text>
               {item.summary ? <Text style={[styles.summary, { textAlign: rtl ? 'right' : 'left' }]}>{item.summary}</Text> : null}
-              <Text style={[styles.date, { textAlign: rtl ? 'right' : 'left' }]}>{dateLong(item.published_at, item.lang)}</Text>
+              <Text style={[styles.date, { textAlign: rtl ? 'right' : 'left' }]}>{[dateLong(item.published_at, item.language), item.country_name].filter(Boolean).join(' · ')}</Text>
             </View>
           </Pressable>
         )

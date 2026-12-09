@@ -8,7 +8,6 @@ export const app = express();
 
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',').map((o) => o.trim()) }));
 app.use('/api/layers', express.json({ limit: '5mb' }));
-app.use('/api/articles', express.json({ limit: '1mb' })); // a long article is more than the default 100 KB
 app.use(express.json());
 
 app.use('/api', routes);

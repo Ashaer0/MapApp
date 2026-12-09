@@ -7,10 +7,10 @@ import { getErrorMessage } from '../../../api/client'
 import { Button, ErrorText, Loading, Muted, Pill, Row } from '../../../components/ui'
 import { dateTime } from '../../../lib/format'
 import { colors, space } from '../../../lib/theme'
-import type { AdminArticle } from '../../../lib/types'
+import type { ArticleSummary } from '../../../lib/types'
 
 export default function AdminArticles() {
-  const [articles, setArticles] = useState<AdminArticle[] | null>(null)
+  const [articles, setArticles] = useState<ArticleSummary[] | null>(null)
   const [error, setError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
@@ -63,11 +63,12 @@ export default function AdminArticles() {
           <Row>
             {a.status === 'draft' ? <Pill>Draft</Pill> : <Pill color={colors.success}>Published</Pill>}
             <Text style={styles.meta}>
-              {a.lang === 'ar' ? 'Arabic' : 'English'}
+              {a.language === 'ar' ? 'Arabic' : 'English'}
+              {a.country_code ? ` · ${a.country_code}` : ''}
               {a.published_at ? ` · ${dateTime(a.published_at)}` : ''}
             </Text>
           </Row>
-          <Text style={[styles.title, { textAlign: a.lang === 'ar' ? 'right' : 'left' }]}>{a.title}</Text>
+          <Text style={[styles.title, { textAlign: a.language === 'ar' ? 'right' : 'left' }]}>{a.title}</Text>
         </Pressable>
       )}
     />

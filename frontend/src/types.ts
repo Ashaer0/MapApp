@@ -321,38 +321,42 @@ export interface MapImportResult {
   invalid: number
   fileIcons: number // bases and frontline pins that got their icon from the KMZ
 }
-// ---------- Articles (written by the team, /articles on the site) ----------
 
-export type ArticleStatus = 'draft' | 'published'
+// ---------- Articles ----------
 
-// One article in the list (GET /api/articles): no text, only what the card needs
+export type ArticleLanguage = 'en' | 'ar'
+export type ArticleStatus = 'draft' | 'published' // draft = only admins see it
+
+// One article in a list (GET /api/articles, GET /api/articles/admin): no text, lists stay small
 export interface ArticleSummary {
   id: number
   title: string
   summary: string
-  lang: 'en' | 'ar'
-  cover_image_id: number | null
+  language: ArticleLanguage
+  country_code: string | null
+  country_name: string | null
+  cover_image_id: number | null // its picture: articleImageUrl(id)
+  lng: number | null // the place for "See on map" (both null = none)
+  lat: number | null
+  status: ArticleStatus
   published_at: string | null
-}
-
-// One article with its text (GET /api/articles/:id)
-export interface Article extends ArticleSummary {
-  body: string
   updated_at: string
 }
 
-// What the admin sees (GET /api/articles/admin)
-export interface AdminArticle extends Article {
-  status: ArticleStatus
-  created_at: string
+// One whole article: the list fields + the text (cleaned HTML)
+export interface Article extends ArticleSummary {
+  body: string
 }
 
-// What the admin sends to write or change an article (POST / PUT /api/articles)
+// What the admin form sends
 export interface ArticleInput {
   title: string
   summary: string
   body: string
-  lang: 'en' | 'ar'
+  language: ArticleLanguage
+  country: string | null
+  lng: number | null
+  lat: number | null
   cover_image_id: number | null
   status: ArticleStatus
 }

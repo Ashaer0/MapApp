@@ -1,113 +1,158 @@
-// The text of an article, written by the admin in simple Markdown (the same rules as the website):
-//   ## heading   ### smaller heading   - bullet   1. numbered   > quote
-//   **bold**   [a link](https://…)   ![caption](/api/articles/images/5)
-// Everything becomes native Text / Image: nothing in an article can run code.
+// The text of an article (cleaned HTML from the backend) shown with native Text / Image.
+// Only the simple tags the website's editor makes are understood; nothing in an article can run code.
 import type { ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, type TextStyle } from 'react-native'
 import { Image } from 'expo-image'
 import * as WebBrowser from 'expo-web-browser'
 import { absoluteUrl } from '../api/client'
+import { parseHtml, type HtmlNode } from '../lib/articleHtml'
 import { colors, space } from '../lib/theme'
 
-const SAFE_URL = /^(https?:\/\/|mailto:|\/)/i
-const INLINE = /(\*\*[^*]+\*\*|!\[[^\]]*\]\([^)\s]+\)|\[[^\]]+\]\([^)\s]+\))/g
-const PICTURE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/
+const SAFE_URL = /^(https?:\/\/|mailto:)/i
+const PICTURE_SRC = /^\/api\/articles\/images\/\d+$/
+const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'blockquote', 'hr', 'img'])
 
-function inline(text: string, key: string): ReactNode[] {
-  return text.split(INLINE).map((part, i) => {
+type El = Extract<HtmlNode, { type: 'el' }>
+
+function inline(nodes: HtmlNode[], key: string): ReactNode[] {
+  return nodes.map((n, i) => {
     const k = `${key}-${i}`
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4)
+    if (n.type === 'text') return n.text.replace(/\s+/g, ' ')
+    const kids = inline(n.children, k)
+    const style: TextStyle | null =
+      n.tag === 'strong' || n.tag === 'b'
+        ? { fontWeight: '700' }
+        : n.tag === 'em' || n.tag === 'i'
+          ? { fontStyle: 'italic' }
+          : n.tag === 'u'
+            ? { textDecorationLine: 'underline' }
+            : n.tag === 's'
+              ? { textDecorationLine: 'line-through' }
+              : null
+    if (style)
       return (
-        <Text key={k} style={{ fontWeight: '700' }}>
-          {part.slice(2, -2)}
+        <Text key={k} style={style}>
+          {kids}
         </Text>
       )
-    const img = part.match(PICTURE)
-    if (img) return img[1] // a picture inside a sentence: its caption (pictures go on their own line)
-    const link = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/)
-    if (link) {
-      if (!SAFE_URL.test(link[2])) return link[1]
+    if (n.tag === 'br') return '\n'
+    if (n.tag === 'a') {
+      const href = n.attrs.href ?? ''
+      if (!SAFE_URL.test(href)) return <Text key={k}>{kids}</Text>
       return (
-        <Text key={k} style={styles.link} onPress={() => WebBrowser.openBrowserAsync(absoluteUrl(link[2]))} accessibilityRole="link">
-          {link[1]}
+        <Text key={k} style={styles.link} onPress={() => WebBrowser.openBrowserAsync(href)} accessibilityRole="link">
+          {kids}
         </Text>
       )
     }
-    return part
+    if (n.tag === 'img') return null // pictures inside a sentence are pulled out as their own block (see split below)
+    return <Text key={k}>{kids}</Text>
   })
 }
 
-export default function ArticleBody({ text, rtl }: { text: string; rtl: boolean }) {
+// A paragraph can hold a picture (the web editor puts them inside <p>): split it around the pictures
+function splitAroundPictures(nodes: HtmlNode[]): (HtmlNode[] | El)[] {
+  const out: (HtmlNode[] | El)[] = [[]]
+  for (const n of nodes) {
+    if (n.type === 'el' && n.tag === 'img') out.push(n, [])
+    else (out[out.length - 1] as HtmlNode[]).push(n)
+  }
+  return out
+}
+
+const isBlank = (nodes: HtmlNode[]) => nodes.every((n) => (n.type === 'text' ? !n.text.trim() : n.tag === 'br'))
+
+export default function ArticleBody({ html, rtl }: { html: string; rtl: boolean }) {
   const align = { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' } as const
-  const blocks = text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => (/^\s*(#{1,3}\s|!\[[^\]]*\]\([^)\s]+\)\s*$)/.test(line) ? `\n${line}\n` : line))
-    .join('\n')
-    .split(/\n\s*\n/)
 
-  const out: ReactNode[] = []
-  blocks.forEach((block, b) => {
-    const rows = block.split('\n').map((r) => r.trim()).filter(Boolean)
-    if (rows.length === 0) return
-    const key = `b${b}`
-    const first = rows[0]
-
-    const figure = rows.length === 1 && first.match(PICTURE)
-    if (figure) {
-      if (SAFE_URL.test(figure[2]))
-        out.push(
-          <View key={key} style={{ gap: 6 }}>
-            <Image source={{ uri: absoluteUrl(figure[2]) }} style={styles.picture} contentFit="cover" accessibilityLabel={figure[1]} />
-            {figure[1] ? <Text style={[styles.caption, align]}>{figure[1]}</Text> : null}
-          </View>,
-        )
-      return
-    }
-
-    const heading = rows.length === 1 && first.match(/^(#{1,3})\s+(.*)$/)
-    if (heading) {
-      out.push(
-        <Text key={key} style={[heading[1].length === 3 ? styles.h3 : styles.h2, align]} accessibilityRole="header">
-          {inline(heading[2], key)}
-        </Text>,
-      )
-      return
-    }
-
-    const bullets = rows.every((r) => /^[-*]\s+/.test(r))
-    const numbers = rows.every((r) => /^\d+[.)]\s+/.test(r))
-    if (bullets || numbers) {
-      out.push(
-        <View key={key} style={{ gap: 6 }}>
-          {rows.map((r, i) => (
-            <View key={i} style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8 }}>
-              <Text style={styles.p}>{bullets ? '•' : `${i + 1}.`}</Text>
-              <Text style={[styles.p, align, { flex: 1 }]}>{inline(r.replace(/^([-*]|\d+[.)])\s+/, ''), `${key}-${i}`)}</Text>
-            </View>
-          ))}
-        </View>,
-      )
-      return
-    }
-
-    if (rows.every((r) => r.startsWith('>'))) {
-      out.push(
-        <View key={key} style={[styles.quote, rtl ? { borderRightWidth: 3 } : { borderLeftWidth: 3 }]}>
-          <Text style={[styles.p, align, { color: colors.muted }]}>{inline(rows.map((r) => r.replace(/^>\s?/, '')).join('\n'), key)}</Text>
-        </View>,
-      )
-      return
-    }
-
-    out.push(
-      <Text key={key} style={[styles.p, align]}>
-        {inline(rows.join('\n'), key)}
-      </Text>,
+  function picture(n: El, key: string) {
+    const src = n.attrs.src ?? ''
+    if (!PICTURE_SRC.test(src)) return null
+    return (
+      <View key={key} style={{ gap: 6 }}>
+        <Image source={{ uri: absoluteUrl(src) }} style={styles.picture} contentFit="contain" accessibilityLabel={n.attrs.alt} />
+        {n.attrs.alt ? <Text style={[styles.caption, align]}>{n.attrs.alt}</Text> : null}
+      </View>
     )
-  })
+  }
 
-  return <View style={{ gap: space.lg }}>{out}</View>
+  function paragraph(nodes: HtmlNode[], key: string, style: TextStyle[]) {
+    return splitAroundPictures(nodes).map((part, i) =>
+      Array.isArray(part) ? (
+        isBlank(part) ? null : (
+          <Text key={`${key}-${i}`} style={style}>
+            {inline(part, `${key}-${i}`)}
+          </Text>
+        )
+      ) : (
+        picture(part, `${key}-${i}`)
+      ),
+    )
+  }
+
+  function blocks(nodes: HtmlNode[], key: string): ReactNode[] {
+    const out: ReactNode[] = []
+    let loose: HtmlNode[] = []
+    const flush = () => {
+      if (!isBlank(loose)) out.push(...paragraph(loose, `${key}-l${out.length}`, [styles.p, align]))
+      loose = []
+    }
+    nodes.forEach((n, i) => {
+      const k = `${key}-${i}`
+      if (n.type === 'text' || !BLOCKS.has(n.tag)) return void loose.push(n)
+      flush()
+      switch (n.tag) {
+        case 'p':
+        case 'div':
+          out.push(...paragraph(n.children, k, [styles.p, align]))
+          break
+        case 'h1':
+        case 'h2':
+        case 'h3':
+        case 'h4':
+          out.push(
+            <Text key={k} style={[n.tag === 'h3' || n.tag === 'h4' ? styles.h3 : styles.h2, align]} accessibilityRole="header">
+              {inline(n.children, k)}
+            </Text>,
+          )
+          break
+        case 'ul':
+        case 'ol': {
+          const items = n.children.filter((c): c is El => c.type === 'el' && c.tag === 'li')
+          out.push(
+            <View key={k} style={{ gap: 6 }}>
+              {items.map((li, j) => (
+                <View key={j} style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: 8 }}>
+                  <Text style={styles.p}>{n.tag === 'ol' ? `${j + 1}.` : '•'}</Text>
+                  <Text style={[styles.p, align, { flex: 1 }]}>
+                    {inline(li.children.flatMap((c) => (c.type === 'el' && c.tag === 'p' ? c.children : [c])), `${k}-${j}`)}
+                  </Text>
+                </View>
+              ))}
+            </View>,
+          )
+          break
+        }
+        case 'blockquote':
+          out.push(
+            <View key={k} style={[styles.quote, rtl ? { borderRightWidth: 3 } : { borderLeftWidth: 3 }]}>
+              {blocks(n.children, k)}
+            </View>,
+          )
+          break
+        case 'hr':
+          out.push(<View key={k} style={styles.hr} />)
+          break
+        case 'img':
+          out.push(picture(n, k))
+          break
+      }
+    })
+    flush()
+    return out
+  }
+
+  return <View style={{ gap: space.lg }}>{blocks(parseHtml(html), 'b')}</View>
 }
 
 const styles = StyleSheet.create({
@@ -115,7 +160,8 @@ const styles = StyleSheet.create({
   h2: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: space.sm },
   h3: { color: colors.text, fontSize: 18, fontWeight: '700' },
   link: { color: '#ff7a85', textDecorationLine: 'underline' },
-  quote: { borderColor: colors.brand, paddingHorizontal: space.md },
+  quote: { borderColor: colors.brand, paddingHorizontal: space.md, gap: space.sm },
+  hr: { height: 1, backgroundColor: colors.border, marginVertical: space.sm },
   picture: { width: '100%', aspectRatio: 16 / 10, borderRadius: 6, backgroundColor: colors.cardRaised },
   caption: { color: colors.muted, fontSize: 13 },
 })

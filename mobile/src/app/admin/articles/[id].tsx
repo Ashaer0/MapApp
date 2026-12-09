@@ -1,4 +1,6 @@
-// Write or change an article: title, summary, cover, the text (simple Markdown, with pictures), preview, publish
+// Write or change an article: title, summary, cover, country, place, the text, preview, publish.
+// The backend keeps the text as HTML (the website's editor makes it). On the phone it is edited as simple
+// Markdown: turned from HTML when the article opens, and back to HTML when it is saved.
 import { useEffect, useRef, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 import { Stack, router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router'
@@ -7,18 +9,22 @@ import { createArticle, deleteArticle, fetchAdminArticle, updateArticle, uploadA
 import { absoluteUrl, getErrorMessage } from '../../../api/client'
 import { articleImagePath } from '../../../api/public'
 import ArticleBody from '../../../components/ArticleBody'
+import CountryField from '../../../components/CountryField'
+import LocationField from '../../../components/LocationField'
+import { htmlToMarkdown, markdownToHtml } from '../../../lib/articleHtml'
 import { Button, Card, ErrorText, Field, Loading, Muted, Row, Screen, Segmented, SuccessText, styles as ui } from '../../../components/ui'
 import { confirm } from '../../../lib/confirm'
 import { pickPicture } from '../../../lib/pickFile'
 import { colors, space } from '../../../lib/theme'
-import type { AdminArticle, ArticleInput, ArticleStatus } from '../../../lib/types'
+import type { Article, ArticleInput, ArticleStatus } from '../../../lib/types'
 
-const EMPTY: ArticleInput = { title: '', summary: '', body: '', lang: 'ar', cover_image_id: null, status: 'draft' }
+// The form: like ArticleInput, but the text is Markdown
+const EMPTY: ArticleInput = { title: '', summary: '', body: '', language: 'ar', country: null, lng: null, lat: null, cover_image_id: null, status: 'draft' }
 
 export default function ArticleEditor() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const navigation = useNavigation()
-  const [article, setArticle] = useState<AdminArticle | null>(null) // null = not saved yet
+  const [article, setArticle] = useState<Article | null>(null) // null = not saved yet
   const [form, setForm] = useState<ArticleInput>(EMPTY)
   const [loaded, setLoaded] = useState(id === 'new')
   const [mode, setMode] = useState<'write' | 'preview'>('write')
@@ -34,7 +40,17 @@ export default function ArticleEditor() {
     fetchAdminArticle(Number(id))
       .then((a) => {
         setArticle(a)
-        setForm({ title: a.title, summary: a.summary, body: a.body, lang: a.lang, cover_image_id: a.cover_image_id, status: a.status })
+        setForm({
+          title: a.title,
+          summary: a.summary,
+          body: htmlToMarkdown(a.body),
+          language: a.language,
+          country: a.country_code,
+          lng: a.lng,
+          lat: a.lat,
+          cover_image_id: a.cover_image_id,
+          status: a.status,
+        })
       })
       .catch((err) => setError(getErrorMessage(err)))
       .finally(() => setLoaded(true))
@@ -51,6 +67,11 @@ export default function ArticleEditor() {
     setMessage('')
   }
 
+  const setPlace = (lng: number | null, lat: number | null) => {
+    setForm((f) => ({ ...f, lng, lat }))
+    setDirty(true)
+  }
+
   async function save(status: ArticleStatus) {
     setError('')
     setMessage('')
@@ -58,10 +79,10 @@ export default function ArticleEditor() {
     if (!form.body.trim()) return setError('Write the article text')
     setBusy(true)
     try {
-      const input = { ...form, status }
+      const input = { ...form, status, body: markdownToHtml(form.body) }
       const saved = article ? await updateArticle(article.id, input) : await createArticle(input)
       setArticle(saved)
-      setForm(input)
+      setForm({ ...form, status })
       setDirty(false)
       setMessage(status === 'published' ? 'Saved. The article is on the site and in the app.' : 'Saved as a draft.')
     } catch (err) {
@@ -108,7 +129,7 @@ export default function ArticleEditor() {
 
   if (!loaded) return <Loading />
 
-  const rtl = form.lang === 'ar'
+  const rtl = form.language === 'ar'
   const align = { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' } as const
   const published = article?.status === 'published'
 
@@ -118,15 +139,27 @@ export default function ArticleEditor() {
       <Muted>{published ? 'This article is on the site.' : article ? 'Draft: only admins can see it.' : 'Save it as a draft first, or publish it straight away.'}</Muted>
 
       <Segmented
-        value={form.lang}
-        onChange={(l) => set('lang', l)}
+        value={form.language}
+        onChange={(l) => set('language', l)}
         options={[
           { value: 'ar', label: 'Arabic' },
           { value: 'en', label: 'English' },
         ]}
       />
-      <Field label="Title" value={form.title} onChangeText={(v) => set('title', v)} maxLength={300} style={align} />
-      <Field label="Summary (shown in the list of articles)" value={form.summary} onChangeText={(v) => set('summary', v)} maxLength={1000} multiline style={align} />
+      <Field label="Title" value={form.title} onChangeText={(v) => set('title', v)} maxLength={200} style={align} />
+      <Field label="Summary (shown in the list of articles)" value={form.summary} onChangeText={(v) => set('summary', v)} maxLength={400} multiline style={align} />
+      <CountryField label="Country (optional)" value={form.country ?? ''} onChange={(c) => set('country', c)} />
+      {form.country ? <Button small kind="ghost" title="No country" onPress={() => set('country', null)} /> : null}
+      <View style={{ gap: 6 }}>
+        <Text style={ui.label}>Place for "Show on map" (optional)</Text>
+        <LocationField
+          value={form.lng !== null && form.lat !== null ? [form.lng, form.lat] : null}
+          onChange={([lng, lat]) => setPlace(lng, lat)}
+        />
+        {form.lng !== null ? (
+          <Button small kind="ghost" title="No place" onPress={() => setPlace(null, null)} />
+        ) : null}
+      </View>
 
       <View style={{ gap: 6 }}>
         <Text style={ui.label}>Cover picture</Text>
@@ -158,7 +191,7 @@ export default function ArticleEditor() {
         ]}
       />
       {mode === 'preview' ? (
-        <Card>{form.body.trim() ? <ArticleBody text={form.body} rtl={rtl} /> : <Muted>Nothing to preview yet.</Muted>}</Card>
+        <Card>{form.body.trim() ? <ArticleBody html={markdownToHtml(form.body)} rtl={rtl} /> : <Muted>Nothing to preview yet.</Muted>}</Card>
       ) : (
         <View style={{ gap: space.sm }}>
           <TextInput
@@ -172,7 +205,7 @@ export default function ArticleEditor() {
           />
           <Button small kind="ghost" title={uploading ? 'Uploading…' : 'Insert picture'} disabled={uploading} onPress={insertPicture} />
           <Muted style={{ fontSize: 12 }}>
-            Blank line = new paragraph · ## Heading · - point · **bold** · [text](https://…) · {'>'} quote
+            Blank line = new paragraph · ## Heading · - point · **bold** · *italic* · __underline__ · [text](https://…) · {'>'} quote
           </Muted>
         </View>
       )}

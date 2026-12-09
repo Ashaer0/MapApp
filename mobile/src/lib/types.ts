@@ -335,35 +335,38 @@ export interface MapImportResult {
 // ---------- Articles (written by the team, /articles on the site) ----------
 
 export type ArticleStatus = 'draft' | 'published'
+export type ArticleLanguage = 'en' | 'ar'
 
-// One article in the list (GET /api/articles): no text, only what the card needs
+// One article in a list (GET /api/articles, GET /api/articles/admin): no text
 export interface ArticleSummary {
   id: number
   title: string
   summary: string
-  lang: 'en' | 'ar'
+  language: ArticleLanguage
+  country_code: string | null
+  country_name: string | null
   cover_image_id: number | null
+  lng: number | null // the place for "See on map" (both null = no place)
+  lat: number | null
+  status: ArticleStatus
   published_at: string | null
-}
-
-// One article with its text (GET /api/articles/:id)
-export interface Article extends ArticleSummary {
-  body: string
   updated_at: string
 }
 
-// What the admin sees (GET /api/articles/admin)
-export interface AdminArticle extends Article {
-  status: ArticleStatus
-  created_at: string
+// One whole article: the list fields + the text (cleaned HTML)
+export interface Article extends ArticleSummary {
+  body: string
 }
 
 // What the admin sends to write or change an article (POST / PUT /api/articles)
 export interface ArticleInput {
   title: string
   summary: string
-  body: string
-  lang: 'en' | 'ar'
+  body: string // HTML
+  language: ArticleLanguage
+  country: string | null
+  lng: number | null
+  lat: number | null
   cover_image_id: number | null
   status: ArticleStatus
 }

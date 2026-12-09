@@ -25,7 +25,8 @@ import type {
   WeaponInput,
   WeaponType,
   PickedFile,
-  AdminArticle,
+  Article,
+  ArticleSummary,
   ArticleInput,
 } from '../lib/types'
 
@@ -224,23 +225,23 @@ export async function uploadIcon(file: PickedFile): Promise<number> {
 
 // ---------- Articles ----------
 
-export async function fetchAdminArticles(): Promise<AdminArticle[]> {
-  const { data } = await api.get<AdminArticle[]>('/articles/admin')
+export async function fetchAdminArticles(): Promise<ArticleSummary[]> {
+  const { data } = await api.get<ArticleSummary[]>('/articles/admin')
   return data
 }
 
-export async function fetchAdminArticle(id: number): Promise<AdminArticle> {
-  const { data } = await api.get<AdminArticle>(`/articles/admin/${id}`)
+export async function fetchAdminArticle(id: number): Promise<Article> {
+  const { data } = await api.get<Article>(`/articles/admin/${id}`)
   return data
 }
 
-export async function createArticle(input: ArticleInput): Promise<AdminArticle> {
-  const { data } = await api.post<AdminArticle>('/articles', input)
+export async function createArticle(input: ArticleInput): Promise<Article> {
+  const { data } = await api.post<Article>('/articles', input)
   return data
 }
 
-export async function updateArticle(id: number, input: ArticleInput): Promise<AdminArticle> {
-  const { data } = await api.put<AdminArticle>(`/articles/${id}`, input)
+export async function updateArticle(id: number, input: ArticleInput): Promise<Article> {
+  const { data } = await api.put<Article>(`/articles/${id}`, input)
   return data
 }
 

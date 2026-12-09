@@ -1,13 +1,14 @@
 // One article
 import { useEffect, useState } from 'react'
 import { Share, Text, View } from 'react-native'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { Stack, router, useLocalSearchParams } from 'expo-router'
 import { Image } from 'expo-image'
 import { articleImagePath, fetchArticle } from '../../api/public'
 import { absoluteUrl, isNotFound } from '../../api/client'
 import ArticleBody from '../../components/ArticleBody'
 import { Button, Loading, Muted, Screen } from '../../components/ui'
 import { useLang } from '../../lib/i18n'
+import { useMapData } from '../../lib/data'
 import { dateLong } from '../../lib/format'
 import { colors, space } from '../../lib/theme'
 import type { Article } from '../../lib/types'
@@ -18,6 +19,7 @@ const SITE_URL = 'https://w3map.net'
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t } = useLang()
+  const { showOnMap } = useMapData()
   const [article, setArticle] = useState<Article | null>(null)
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'failed'>('loading')
 
@@ -30,7 +32,7 @@ export default function ArticleScreen() {
       .catch((err) => setState(isNotFound(err) ? 'missing' : 'failed'))
   }, [id])
 
-  const rtl = article?.lang === 'ar'
+  const rtl = article?.language === 'ar'
   const align = { textAlign: rtl ? 'right' : 'left' } as const
 
   return (
@@ -42,7 +44,7 @@ export default function ArticleScreen() {
       {article && (
         <View style={{ gap: space.md }}>
           <Text style={[{ color: colors.text, fontSize: 26, fontWeight: '700', lineHeight: 36 }, align]}>{article.title}</Text>
-          <Text style={[{ color: colors.muted, fontSize: 13 }, align]}>{dateLong(article.published_at, article.lang)}</Text>
+          <Text style={[{ color: colors.muted, fontSize: 13 }, align]}>{[dateLong(article.published_at, article.language), article.country_name].filter(Boolean).join(' · ')}</Text>
           {article.cover_image_id && (
             <Image
               source={{ uri: absoluteUrl(articleImagePath(article.cover_image_id)) }}
@@ -50,7 +52,17 @@ export default function ArticleScreen() {
               contentFit="cover"
             />
           )}
-          <ArticleBody text={article.body} rtl={rtl} />
+          <ArticleBody html={article.body} rtl={rtl} />
+          {article.lng !== null && article.lat !== null && (
+            <Button
+              title={t.showOnMap}
+              kind="ghost"
+              onPress={() => {
+                showOnMap([article.lng!, article.lat!])
+                router.navigate('/')
+              }}
+            />
+          )}
           <Button
             title={rtl ? 'مشاركة' : 'Share'}
             kind="ghost"

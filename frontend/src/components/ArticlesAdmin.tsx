@@ -1,129 +1,241 @@
-import { useEffect, useRef, useState } from 'react'
-import { createArticle, deleteArticle, fetchAdminArticles, imagePath, imageUrl, updateArticle, uploadArticleImage } from '../api/articles'
+import { useEffect, useState } from 'react'
+import { deleteArticle, fetchAdminArticle, fetchAdminArticles } from '../api/articles'
 import { getErrorMessage, isUnauthorized } from '../api/client'
-import type { AdminArticle, ArticleInput, ArticleStatus } from '../types'
-import ArticleBody from './ArticleBody'
+import type { Article, ArticleStatus, ArticleSummary } from '../types'
+import ArticleForm from './ArticleForm'
 
 interface Props {
   onLoggedOut: () => void
 }
 
-const EMPTY: ArticleInput = { title: '', summary: '', body: '', lang: 'ar', cover_image_id: null, status: 'draft' }
+const PAGE_SIZE = 50 // rows per page
 
-const formatDate = (d: string | null) =>
-  d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+type Show = ArticleStatus | 'all'
+const SHOW_TABS: { value: Show; label: string }[] = [
+  { value: 'published', label: 'Published' },
+  { value: 'draft', label: 'Drafts' },
+  { value: 'all', label: 'All' },
+]
 
-// The Articles tab: the team writes articles here. A draft is only seen by admins; "Publish" puts it on /articles.
+// The Articles tab: the list of articles, and the form to write or edit one (it opens in place of the list).
 export default function ArticlesAdmin({ onLoggedOut }: Props) {
-  const [articles, setArticles] = useState<AdminArticle[]>([])
+  const [articles, setArticles] = useState<ArticleSummary[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [editing, setEditing] = useState<AdminArticle | 'new' | null>(null) // null = the list
-  const [editorKey, setEditorKey] = useState(0) // a new editor each time one is opened from the list (not after saving)
+
+  // undefined = the list is shown, null = writing a new article, an Article = editing it
+  const [editing, setEditing] = useState<Article | null | undefined>(undefined)
+  const [dirty, setDirty] = useState(false) // the form has unsaved changes
+
+  // Filters
+  const [show, setShow] = useState<Show>('all')
+  const [country, setCountry] = useState('')
+  const [lang, setLang] = useState<'en' | 'ar' | ''>('')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
+
+  // Changing a filter starts again on page 1
+  function filter<T>(set: (value: T) => void) {
+    return (value: T) => {
+      set(value)
+      setPage(0)
+    }
+  }
+
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
 
   function handleError(err: unknown) {
     if (isUnauthorized(err)) onLoggedOut()
     else setError(getErrorMessage(err))
   }
 
-  useEffect(() => {
+  function load() {
     fetchAdminArticles()
       .then((list) => {
         setArticles(list)
         setLoaded(true)
       })
       .catch(handleError)
-  }, [])
+  }
 
-  async function remove(a: AdminArticle) {
-    if (!window.confirm(`Delete "${a.title}"? This can't be undone.`)) return
+  useEffect(load, [])
+
+  // Edit: the list has no text, so the whole article is loaded first
+  async function openArticle(id: number) {
     setError('')
-    setMessage('')
+    setBusy(true)
     try {
-      await deleteArticle(a.id)
-      setArticles((list) => list.filter((x) => x.id !== a.id))
-      setMessage('Article deleted.')
+      setEditing(await fetchAdminArticle(id))
+      setDirty(false)
     } catch (err) {
       handleError(err)
+    } finally {
+      setBusy(false)
     }
   }
 
-  function open(article: AdminArticle | 'new') {
-    setEditing(article)
-    setEditorKey((k) => k + 1)
-    setMessage('')
+  async function remove(a: ArticleSummary) {
+    if (!window.confirm(`Delete "${a.title}"? This can't be undone.`)) return
     setError('')
+    setBusy(true)
+    try {
+      await deleteArticle(a.id)
+      setArticles((list) => list.filter((x) => x.id !== a.id))
+    } catch (err) {
+      handleError(err)
+    } finally {
+      setBusy(false)
+    }
   }
 
-  function handleSaved(saved: AdminArticle, isNew: boolean) {
-    setArticles((list) => (isNew ? [saved, ...list] : list.map((x) => (x.id === saved.id ? saved : x))))
-    setEditing(saved) // stay in the editor (same key: the form and its "Saved" message stay), now on the saved article
-  }
+  // ---------- The form ----------
 
-  if (editing) {
+  if (editing !== undefined) {
     return (
-      <ArticleEditor
-        key={editorKey}
-        article={editing === 'new' ? null : editing}
-        onSaved={handleSaved}
-        onClose={() => {
-          setEditing(null)
-          setMessage('')
-          setError('')
-        }}
-        onError={handleError}
-      />
+      <div className="stack">
+        <div className="card wide back-row">
+          <button
+            type="button"
+            className="btn btn-small btn-ghost"
+            onClick={() => {
+              if (dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return
+              setEditing(undefined)
+              setDirty(false)
+              load() // the list shows what was just saved
+            }}
+          >
+            ← Back to articles
+          </button>
+        </div>
+        <ArticleForm
+          key={editing?.id ?? 'new'}
+          article={editing}
+          onDirtyChange={setDirty}
+          onLoggedOut={onLoggedOut}
+        />
+      </div>
     )
   }
+
+  // ---------- The list ----------
+
+  const term = search.trim().toLowerCase()
+  const shown = articles.filter(
+    (a) =>
+      (show === 'all' || a.status === show) &&
+      (country === '' || a.country_code === country) &&
+      (lang === '' || a.language === lang) &&
+      (term === '' || a.title.toLowerCase().includes(term)),
+  )
+  const countOf = (s: Show) => (s === 'all' ? articles.length : articles.filter((a) => a.status === s).length)
+  const countries = [...new Map(articles.filter((a) => a.country_code).map((a) => [a.country_code!, a.country_name ?? a.country_code!])).entries()].sort(
+    (a, b) => a[1].localeCompare(b[1]),
+  )
+
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+  const safePage = Math.min(page, pageCount - 1)
+  const rows = shown.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
+  const filtered = country !== '' || lang !== '' || term !== ''
+  const dateOf = (a: ArticleSummary) =>
+    new Date(a.published_at ?? a.updated_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
   return (
     <div className="card wide">
       <div className="list-header">
         <h2>Articles</h2>
-        <button className="btn btn-small" onClick={() => open('new')}>
-          New article
-        </button>
+        <div className="list-controls">
+          <button
+            className="btn btn-small"
+            onClick={() => {
+              setEditing(null)
+              setDirty(false)
+            }}
+          >
+            New article
+          </button>
+        </div>
       </div>
-      <p className="hint">Articles written by the team. Drafts are only seen here; published articles are on the site at /articles.</p>
+      <p className="hint">Drafts are only visible here. Published articles appear in the map's Articles tab.</p>
+
+      <div className="status-tabs" role="tablist" aria-label="Status">
+        {SHOW_TABS.map((s) => (
+          <button
+            key={s.value}
+            type="button"
+            role="tab"
+            aria-selected={show === s.value}
+            className={show === s.value ? 'status-tab active' : 'status-tab'}
+            onClick={() => filter(setShow)(s.value)}
+          >
+            {s.label} <span className="status-count">{countOf(s.value)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="filter-bar">
+        <select value={country} onChange={(e) => filter(setCountry)(e.target.value)} aria-label="Country">
+          <option value="">All countries</option>
+          {countries.map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select value={lang} onChange={(e) => filter(setLang)(e.target.value as typeof lang)} aria-label="Language">
+          <option value="">Both languages</option>
+          <option value="en">English</option>
+          <option value="ar">Arabic</option>
+        </select>
+        <input type="search" value={search} onChange={(e) => filter(setSearch)(e.target.value)} placeholder="Search titles" />
+        {filtered && (
+          <button
+            type="button"
+            className="btn btn-small btn-ghost"
+            onClick={() => {
+              setCountry('')
+              setLang('')
+              setSearch('')
+              setPage(0)
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
 
       {error && <p className="error">{error}</p>}
-      {message && <p className="success">{message}</p>}
-
       {!loaded && !error && <p className="muted-line">Loading articles…</p>}
       {loaded && articles.length === 0 && <p className="muted-line">No articles yet. Click "New article" to write the first one.</p>}
+      {loaded && articles.length > 0 && shown.length === 0 && <p className="muted-line">No article matches these filters.</p>}
 
-      {articles.length > 0 && (
+      {rows.length > 0 && (
         <div className="base-table-wrap">
-          <table className="base-table">
+          <table className="base-table article-table">
             <thead>
               <tr>
                 <th>Title</th>
-                <th>Published</th>
+                <th>Country</th>
+                <th>Language</th>
                 <th className="col-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {articles.map((a) => (
+              {rows.map((a) => (
                 <tr key={a.id} className={a.status === 'draft' ? 'row-hidden' : undefined}>
                   <td>
                     <div dir="auto">{a.title}</div>
                     <div className="row-sub">
                       {a.status === 'draft' && <span className="pill-muted no-gap">Draft</span>}
-                      {a.lang === 'ar' ? 'Arabic' : 'English'}
+                      {a.status === 'draft' ? `Last changed ${dateOf(a)}` : `Published ${dateOf(a)}`}
                     </div>
                   </td>
-                  <td className="muted">{a.status === 'published' ? formatDate(a.published_at) : '—'}</td>
+                  <td className="muted">{a.country_name ?? '—'}</td>
+                  <td className="muted">{a.language === 'ar' ? 'Arabic' : 'English'}</td>
                   <td className="col-actions">
-                    {a.status === 'published' && (
-                      <a className="btn btn-small btn-ghost" href={`/articles/${a.id}`} target="_blank" rel="noreferrer">
-                        View
-                      </a>
-                    )}
-                    <button className="btn btn-small" onClick={() => open(a)}>
+                    <button className="btn btn-small btn-ghost" disabled={busy} onClick={() => openArticle(a.id)}>
                       Edit
                     </button>
-                    <button className="btn btn-small btn-danger" onClick={() => remove(a)}>
+                    <button className="btn btn-small btn-danger" disabled={busy} onClick={() => remove(a)}>
                       Delete
                     </button>
                   </td>
@@ -131,237 +243,22 @@ export default function ArticlesAdmin({ onLoggedOut }: Props) {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-    </div>
-  )
-}
 
-// ---------- Writing one article ----------
-
-interface EditorProps {
-  article: AdminArticle | null // null = a new article
-  onSaved: (saved: AdminArticle, isNew: boolean) => void
-  onClose: () => void
-  onError: (err: unknown) => void
-}
-
-function ArticleEditor({ article, onSaved, onClose, onError }: EditorProps) {
-  const [form, setForm] = useState<ArticleInput>(() =>
-    article
-      ? {
-          title: article.title,
-          summary: article.summary,
-          body: article.body,
-          lang: article.lang,
-          cover_image_id: article.cover_image_id,
-          status: article.status,
-        }
-      : EMPTY,
-  )
-  const [preview, setPreview] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [dirty, setDirty] = useState(false) // unsaved changes
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const bodyRef = useRef<HTMLTextAreaElement>(null)
-
-  const dir = form.lang === 'ar' ? 'rtl' : 'ltr'
-  const set = <K extends keyof ArticleInput>(key: K, value: ArticleInput[K]) => {
-    setForm((f) => ({ ...f, [key]: value }))
-    setDirty(true)
-    setMessage('')
-  }
-
-  // Ask before leaving with unsaved changes (closing the tab, or "Back to the list")
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
-
-  function close() {
-    if (dirty && !window.confirm('Leave without saving your changes?')) return
-    onClose()
-  }
-
-  async function save(status: ArticleStatus) {
-    setError('')
-    setMessage('')
-    if (!form.title.trim()) return setError('Write a title')
-    if (!form.body.trim()) return setError('Write the article text')
-    setBusy(true)
-    try {
-      const input = { ...form, status }
-      const saved = article ? await updateArticle(article.id, input) : await createArticle(input)
-      setForm(input)
-      setDirty(false)
-      onSaved(saved, !article)
-      setMessage(status === 'published' ? 'Saved. The article is on the site.' : 'Saved as a draft.')
-    } catch (err) {
-      if (isUnauthorized(err)) onError(err)
-      else setError(getErrorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function upload(file: File | undefined): Promise<number | null> {
-    if (!file) return null
-    setError('')
-    setUploading(true)
-    try {
-      return await uploadArticleImage(file)
-    } catch (err) {
-      if (isUnauthorized(err)) onError(err)
-      else setError(getErrorMessage(err))
-      return null
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  async function uploadCover(file: File | undefined) {
-    const id = await upload(file)
-    if (id) set('cover_image_id', id)
-  }
-
-  // Uploads a picture and puts it in the text where the cursor is, on its own line
-  async function insertPicture(file: File | undefined) {
-    const id = await upload(file)
-    if (!id) return
-    const el = bodyRef.current
-    const at = el ? el.selectionStart : form.body.length
-    const before = form.body.slice(0, at).replace(/\s*$/, '')
-    const after = form.body.slice(at).replace(/^\s*/, '')
-    const snippet = `![](${imagePath(id)})`
-    set('body', [before, snippet, after].filter(Boolean).join('\n\n'))
-  }
-
-  const isPublished = article?.status === 'published'
-
-  return (
-    <div className="card wide article-editor">
-      <div className="list-header">
-        <h2>{article ? 'Edit article' : 'New article'}</h2>
-        <button type="button" className="btn btn-small btn-ghost" onClick={close}>
-          Back to the list
-        </button>
-      </div>
-
-      {isPublished ? (
-        <p className="hint">
-          This article is on the site.{' '}
-          <a href={`/articles/${article.id}`} target="_blank" rel="noreferrer">
-            Open it
-          </a>
-        </p>
-      ) : (
-        <p className="hint">{article ? 'Draft: only admins can see it.' : 'Save it as a draft first, or publish it straight away.'}</p>
-      )}
-
-      <div className="row">
-        <label>
-          Language
-          <select value={form.lang} onChange={(e) => set('lang', e.target.value as 'en' | 'ar')}>
-            <option value="ar">Arabic</option>
-            <option value="en">English</option>
-          </select>
-        </label>
-      </div>
-
-      <label>
-        Title
-        <input dir={dir} value={form.title} maxLength={300} onChange={(e) => set('title', e.target.value)} />
-      </label>
-
-      <label>
-        Summary (one or two sentences, shown in the list of articles)
-        <textarea dir={dir} rows={2} value={form.summary} maxLength={1000} onChange={(e) => set('summary', e.target.value)} />
-      </label>
-
-      <div className="article-cover-field">
-        <span className="field-label">Cover picture</span>
-        {form.cover_image_id ? (
-          <div className="article-cover-preview">
-            <img src={imageUrl(form.cover_image_id)} alt="" />
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => set('cover_image_id', null)}>
-              Remove
-            </button>
-          </div>
-        ) : (
-          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={uploading} onChange={(e) => uploadCover(e.target.files?.[0])} />
-        )}
-      </div>
-
-      <div className="article-body-field">
-        <div className="article-body-bar">
-          <span className="field-label">Text</span>
-          <div className="status-tabs" role="tablist" aria-label="Write or preview">
-            <button type="button" role="tab" aria-selected={!preview} className={!preview ? 'status-tab active' : 'status-tab'} onClick={() => setPreview(false)}>
-              Write
-            </button>
-            <button type="button" role="tab" aria-selected={preview} className={preview ? 'status-tab active' : 'status-tab'} onClick={() => setPreview(true)}>
-              Preview
-            </button>
-          </div>
-        </div>
-
-        {preview ? (
-          <div className="article-preview" dir={dir} lang={form.lang}>
-            {form.body.trim() ? <ArticleBody text={form.body} /> : <p className="muted-line">Nothing to preview yet.</p>}
-          </div>
-        ) : (
-          <>
-            <textarea ref={bodyRef} dir={dir} rows={18} value={form.body} onChange={(e) => set('body', e.target.value)} className="article-textarea" />
-            <div className="article-tools">
-              <label className="btn btn-small btn-ghost file-btn">
-                {uploading ? 'Uploading…' : 'Insert picture'}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  disabled={uploading}
-                  onChange={(e) => {
-                    insertPicture(e.target.files?.[0])
-                    e.target.value = '' // the same file can be picked again
-                  }}
-                />
-              </label>
-              <span className="hint">
-                Blank line = new paragraph · <code>## Heading</code> · <code>- point</code> · <code>**bold**</code> ·{' '}
-                <code>[text](https://…)</code> · <code>&gt; quote</code>
+          {pageCount > 1 && (
+            <div className="pager">
+              <span>
+                {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, shown.length)} of {shown.length}
               </span>
+              <button className="btn btn-small btn-ghost" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+                Previous
+              </button>
+              <button className="btn btn-small btn-ghost" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>
+                Next
+              </button>
             </div>
-          </>
-        )}
-      </div>
-
-      {error && <p className="error">{error}</p>}
-      {message && <p className="success">{message}</p>}
-
-      <div className="article-actions">
-        {isPublished ? (
-          <>
-            <button className="btn btn-ghost" disabled={busy || uploading} onClick={() => save('draft')}>
-              Unpublish
-            </button>
-            <button className="btn" disabled={busy || uploading} onClick={() => save('published')}>
-              {busy ? 'Saving…' : 'Save changes'}
-            </button>
-          </>
-        ) : (
-          <>
-            <button className="btn btn-ghost" disabled={busy || uploading} onClick={() => save('draft')}>
-              {busy ? 'Saving…' : 'Save draft'}
-            </button>
-            <button className="btn" disabled={busy || uploading} onClick={() => save('published')}>
-              Publish
-            </button>
-          </>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
