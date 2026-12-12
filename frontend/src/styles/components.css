@@ -1,0 +1,87 @@
+/* components.css: Shared pieces: buttons, messages, form rows. Used by the admin page and the admin editors on the map. */
+
+.muted {
+  color: var(--muted);
+  margin: -8px 0 4px;
+  font-size: 14px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+}
+
+.row label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Buttons */
+.btn {
+  padding: 11px 16px;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn:hover {
+  background: var(--accent-hover);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Messages */
+.error,
+.success {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.error {
+  color: #ff9b9e;
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid rgba(229, 72, 77, 0.35);
+}
+
+.success {
+  color: #8fe0b8;
+  background: rgba(63, 178, 127, 0.12);
+  border: 1px solid rgba(63, 178, 127, 0.35);
+}
+
+.hint {
+  margin: -8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.row .btn {
+  flex: 1;
+}
+
+/* A narrow field in a row (e.g. a 2-letter country code) */
+.row label.short {
+  flex: 0 0 110px;
+}
+/* ---------- Articles tab (admin) ---------- */
+
+/* A field that takes the free space in a .row (the title next to the language) */
+.row .grow {
+  flex: 2;
+}
+@media (max-width: 600px) {
+  .row {
+    flex-wrap: wrap;
+  }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ALL, countryName } from '../map/filters'
 
-export type View = 'map' | 'events' | 'news' | 'reach' | 'articles'
+export type View = 'map' | 'events' | 'news' | 'reach' | 'articles' | 'history'
 
 interface Props {
   view: View
@@ -48,9 +48,16 @@ const ICONS: Record<View, ReactNode> = {
       <path d="M9 11h7M9 15h7M9 19h4" />
     </>
   ),
+  history: (
+    <>
+      <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" />
+      <path d="M3 4v4h4" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
 }
 
-const LABELS: Record<View, string> = { map: 'Map', events: 'Events', news: 'News', reach: 'Weapon reach', articles: 'Articles' }
+const LABELS: Record<View, string> = { map: 'Map', events: 'Events', news: 'News', reach: 'Weapon reach', articles: 'Articles', history: 'History' }
 
 // The white panel on the left: the menu, the country, then the chosen page (news, events, weapons…)
 export default function Sidebar({ view, onView, newCount, countries, country, onSelectCountry, children }: Props) {

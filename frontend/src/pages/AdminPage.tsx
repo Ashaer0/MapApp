@@ -8,8 +8,9 @@ import WeaponsAdmin from '../components/WeaponsAdmin'
 import NewsAdmin from '../components/Newsadmin'
 import MapImport from '../components/MapImport'
 import ArticlesAdmin from '../components/ArticlesAdmin'
+import HistoryAdmin from '../components/HistoryAdmin'
 
-type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles'
+type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles' | 'history'
 
 // The admin page: shows the login form, or the admin tools once logged in.
 export default function AdminPage() {
@@ -68,6 +69,9 @@ export default function AdminPage() {
           <button className={tab === 'articles' ? 'tab active' : 'tab'} onClick={() => setTab('articles')}>
             Articles
           </button>
+          <button className={tab === 'history' ? 'tab active' : 'tab'} onClick={() => setTab('history')}>
+            History
+          </button>
         </nav>
 
         <div className="topbar-links">
@@ -86,6 +90,7 @@ export default function AdminPage() {
         {tab === 'weapons' && <WeaponsAdmin onLoggedOut={handleLogout} />}
         {tab === 'news' && <NewsAdmin onLoggedOut={handleLogout} />}
         {tab === 'articles' && <ArticlesAdmin onLoggedOut={handleLogout} />}
+        {tab === 'history' && <HistoryAdmin onLoggedOut={handleLogout} />}
       </main>
     </div>
   )

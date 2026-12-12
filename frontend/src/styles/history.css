@@ -1,0 +1,1010 @@
+/* history.css: History stories: the gold labels on the map, the list, the open story and its time bar. */
+
+/* The gold label on the story's country: date + title, with a small point under it */
+.history-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  margin-bottom: 8px; /* room for the point */
+  padding: 6px 10px 7px 8px;
+  font: inherit;
+  text-align: start;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1.5px solid var(--gold);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(29, 35, 41, 0.2);
+  cursor: pointer;
+}
+
+.history-label::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 11px;
+  height: 11px;
+  background: inherit;
+  border-right: 1.5px solid var(--gold);
+  border-bottom: 1.5px solid var(--gold);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.history-label:hover {
+  background: var(--gold-soft);
+}
+
+.history-label:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* A small clock in a gold circle */
+.history-label-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l2.5 2'/%3E%3C/svg%3E") center / 15px no-repeat;
+}
+
+.history-label-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.history-label-text small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.history-label-text b {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.history-kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.history-tabs {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-tab {
+  padding: 8px 0;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.history-tab.active {
+  color: var(--ink);
+  border-bottom-color: var(--gold);
+}
+
+.history-tab:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.history-sources a {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.history-weapon-name {
+  font-weight: 600;
+}
+
+.history-weapon-meta,
+.history-weapon-note {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.history-sources {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.history-sources h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.history-sources ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+/* ---------- Map: the history timeline bar and the moving icons ---------- */
+
+.history-timeline {
+  position: absolute;
+  z-index: 2;
+  left: 16px;
+  right: 16px;
+  bottom: 30px; /* above the map credits */
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: #ffffff;
+  border-top: 3px solid var(--gold);
+  border-radius: 8px;
+  box-shadow: 0 4px 18px rgba(29, 35, 41, 0.22);
+}
+
+.history-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #ffffff;
+  background: var(--ink);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.history-play svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.history-time {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 84px;
+  line-height: 1.15;
+}
+
+.history-time-clock {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-time-day {
+  overflow: hidden;
+  max-width: 150px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.history-track {
+  position: relative;
+  flex: 1;
+  height: 44px;
+}
+
+.history-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+/* The gold marks above the slider: where each step starts */
+.history-ticks {
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  right: 8px;
+  height: 9px;
+  pointer-events: none;
+}
+
+.history-ticks span {
+  position: absolute;
+  width: 2px;
+  height: 9px;
+  background: var(--gold);
+  border-radius: 1px;
+  transform: translateX(-1px);
+}
+
+.history-speed {
+  flex: none;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.history-speed button {
+  height: 34px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.history-speed button.active {
+  color: #ffffff;
+  background: var(--ink);
+}
+
+.history-play:focus-visible,
+.history-speed button:focus-visible,
+.history-track input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* A moving plane, ship…: gold with a white edge, faded until it leaves */
+.history-mover {
+  width: 28px;
+  height: 28px;
+  color: var(--gold);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  transition: opacity 0.3s;
+}
+
+.history-mover svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.history-mover.waiting {
+  opacity: 0.4;
+}
+
+@media (max-width: 600px) {
+  .history-timeline {
+    top: 8px;
+    bottom: auto;
+    left: 8px;
+    right: 52px; /* the zoom buttons */
+    gap: 8px;
+    padding: 6px 8px;
+  }
+
+  .history-play {
+    width: 38px;
+    height: 38px;
+  }
+
+  .history-time {
+    min-width: 0;
+  }
+
+  .history-time-clock {
+    font-size: 15px;
+  }
+
+  .history-time-day {
+    display: none;
+  }
+
+  .history-speed button {
+    padding: 0 6px;
+  }
+}
+/* ---------- History: an open story floats over the map ----------
+   The side panel is hidden meanwhile (story-mode). Computers: a card on the left, the time bar beside it.
+   Phones: the time bar at the top, the story as a sheet at the bottom. */
+
+.story-mode .sidebar {
+  display: none;
+}
+
+.story-panel {
+  position: absolute;
+  z-index: 3;
+  top: 16px;
+  left: 16px;
+  bottom: 16px;
+  width: 416px;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: #ffffff;
+  border-top: 4px solid var(--gold);
+  border-radius: 10px;
+  box-shadow: 0 6px 28px rgba(29, 35, 41, 0.22);
+  overflow: hidden;
+}
+
+.story-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 0 22px;
+}
+
+[dir='rtl'] .story-head {
+  padding: 12px 22px 0 12px;
+}
+
+.story-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--ink-2);
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.story-close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.story-close:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+
+/* Everything under the head scrolls */
+.story-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 22px 22px;
+}
+
+.story-title {
+  margin: 4px 0 6px;
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.story-summary {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.story-panel .history-tabs {
+  gap: 18px;
+  margin-bottom: 14px;
+}
+
+.story-panel .history-tab {
+  font-size: 14px;
+}
+
+.story-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.story-btn.dark {
+  color: #ffffff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.story-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.story-btn:focus-visible,
+.story-close:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.story-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.story-why {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none; /* the tabs already have a line under them */
+  font-size: 15px;
+}
+
+@media (min-width: 601px) {
+  /* The story card is only as tall as what's in it (the steps have their own row now) */
+  .story-panel {
+    bottom: auto;
+    max-height: calc(100% - 32px);
+  }
+
+  /* The time bar: in the middle of the free map, right of the card */
+  .story-mode .history-timeline {
+    left: 448px;
+    right: 70px;
+    margin: 0 auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .story-panel {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 50%;
+    border-radius: 14px 14px 0 0;
+  }
+
+  .story-head {
+    padding: 8px 8px 0 16px;
+  }
+
+  .story-scroll {
+    padding: 2px 16px 18px;
+  }
+
+  .story-title {
+    font-size: 19px;
+  }
+
+  .story-summary {
+    display: none; /* room for the step card */
+  }
+}
+
+/* History mode: the list of stories, and the "All stories" link of an open story */
+.story-back {
+  padding: 6px 0;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.story-back:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.story-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-list li + li {
+  margin-top: 10px;
+}
+
+.story-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  font: inherit;
+  text-align: start;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--gold);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.story-list-item:hover {
+  background: #fbf8f1;
+  border-color: #eadfc8;
+  border-inline-start-color: var(--gold);
+}
+
+.story-list-item:disabled {
+  cursor: progress;
+}
+
+.story-list-item img {
+  width: 100%;
+  max-height: 140px;
+  margin-bottom: 6px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.story-list-meta {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.story-list-title {
+  font-size: 16.5px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.story-list-summary {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.story-back:focus-visible,
+.story-list-item:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* The facts line of a story card: ▶ 5 steps · 6 h 30 min · 4 movers */
+.story-list-facts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.story-list-facts svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  fill: var(--gold);
+}
+
+[dir='rtl'] .story-list-facts svg {
+  transform: scaleX(-1); /* the play arrow points the reading way */
+}
+
+/* ---------- History: an open story ----------
+   Computers: one card on the left (the title, then the tabs How / Why / Weapons) and the time bar alone at the
+   bottom of the map. Phones: the card is a sheet at the bottom and the time bar is at the top. */
+
+.story-card {
+  position: absolute;
+  z-index: 3;
+  top: 16px;
+  left: 16px;
+  width: 416px; /* the same place and size as the list of stories */
+  max-height: calc(100% - 32px); /* only as tall as what's in it; long content scrolls inside */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ink);
+  background: #ffffff;
+  border-top: 4px solid var(--gold);
+  border-radius: 10px;
+  box-shadow: 0 6px 28px rgba(29, 35, 41, 0.22);
+}
+
+.story-card-head {
+  flex: none;
+  padding: 4px 12px 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.story-card-head .story-head {
+  padding: 0;
+}
+
+.story-card-title {
+  margin: 2px 0 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.story-card-summary {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* The tabs */
+.story-card-tabs {
+  flex: none;
+  gap: 18px;
+  margin: 0;
+  padding: 0 18px;
+}
+
+.story-card.collapsed .story-card-tabs {
+  border-bottom: none;
+}
+
+.story-card-tabs .history-tab {
+  padding: 14px 0 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* ▴ next to ✕: folds the card */
+.dock-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline-start: auto;
+  margin-inline-end: -10px;
+  color: var(--ink-2);
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.dock-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(180deg); /* computers: the card folds up (phones: down, see below) */
+}
+
+.dock-toggle:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+
+/* The content of the tab: it scrolls inside the card */
+.story-card-body {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.story-card-body[hidden] {
+  display: none;
+}
+
+/* How it happened: picture, the step, then the list of all steps */
+.dock-how {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ‹ Step 4 of 5 › */
+.dock-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.dock-nav .story-btn {
+  min-width: 44px;
+  min-height: 34px;
+  font-size: 18px;
+}
+
+/* The whole picture, never cut: at most 160px high, its width follows (centred) */
+.dock-img {
+  order: -1; /* the picture first, then ‹ Step 4 of 5 › (the picture comes after it in the code) */
+  align-self: center;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 160px;
+  border-radius: 8px;
+}
+
+/* Number and time on one line, the title under them */
+.dock-step-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.step-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--gold);
+  border-radius: 50%;
+}
+
+.dock-step-time {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dock-step-title {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+/* 6 lines of text, then "Read more" */
+.dock-step-text {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+}
+
+.dock-step-text.open {
+  display: block;
+}
+
+.dock-more {
+  padding: 2px 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.dock-step-source {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.dock-step-source a,
+.history-sources a {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* All steps: one line each, click one to jump to it */
+.dock-steps {
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.dock-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  color: var(--ink-2);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dock-steps button:hover {
+  background: #fbf8f1;
+}
+
+.dock-steps button.active {
+  font-weight: 600;
+  color: var(--ink);
+  background: #fbf8f1;
+}
+
+.dock-steps .step-num {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  background: none;
+  border: 1.5px solid var(--line-strong);
+}
+
+.dock-steps button.active .step-num {
+  color: #ffffff;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+.dock-steps-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  white-space: nowrap; /* "1 Oct, 10:16" stays on one line */
+}
+
+.dock-steps-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dock-weapons {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dock-weapons li {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.dock-steps button:focus-visible,
+.dock-nav .story-btn:focus-visible,
+.dock-toggle:focus-visible,
+.dock-more:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* Small computers / tablets: a narrower card, so the time bar keeps room */
+@media (min-width: 601px) and (max-width: 1000px) {
+  .story-card {
+    width: 340px;
+  }
+
+  .story-card-tabs {
+    gap: 12px;
+  }
+
+  .story-card-tabs .history-tab {
+    font-size: 12.5px;
+  }
+
+  .story-mode .history-timeline {
+    left: 372px;
+    right: 60px;
+    gap: 8px;
+  }
+
+  .story-mode .history-time-day {
+    display: none;
+  }
+
+  .dock-img {
+    max-height: 130px;
+  }
+}
+
+@media (max-width: 600px) {
+  .story-card {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 65%;
+    border-radius: 14px 14px 0 0;
+  }
+
+  .story-card-head {
+    padding: 4px 8px 8px 14px;
+  }
+
+  .story-card-title {
+    font-size: 17px;
+  }
+
+  .story-card-summary {
+    display: none;
+  }
+
+  .story-card-tabs {
+    gap: 14px;
+    padding: 0 14px;
+  }
+
+  .story-card-tabs .history-tab {
+    padding: 12px 0 10px;
+    font-size: 13px;
+  }
+
+  .dock-toggle svg {
+    transform: none; /* the sheet folds down */
+  }
+
+  .story-card-body {
+    flex: none;
+    height: 26vh; /* fixed: the sheet doesn't jump when the tab changes */
+    padding: 10px 14px 14px;
+  }
+
+  .dock-how {
+    gap: 8px;
+  }
+
+  .dock-img {
+    max-height: 100px;
+  }
+
+  .dock-step-text {
+    -webkit-line-clamp: 3;
+  }
+
+  .dock-steps {
+    display: none; /* phones: ‹ › only */
+  }
+}

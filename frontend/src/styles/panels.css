@@ -1,0 +1,417 @@
+/* panels.css: The side panel's pages: Events, News, Weapon reach and Air defence. */
+
+.sidebar .weapons-panel + .weapons-panel {
+  border-top: 1px solid var(--line);
+}
+
+.sidebar .weapons-panel .key-title {
+  padding: 14px 20px 8px;
+  font-size: 14px;
+  color: var(--red);
+}
+
+.news-langs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 20px 0;
+}
+
+.news-lang {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.news-lang:hover {
+  border-color: var(--red);
+}
+
+.news-lang.active {
+  color: #ffffff;
+  background: var(--red);
+  border-color: var(--red);
+}
+
+/* News and events: one item per line, a thin line between them */
+.news-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.news-list li {
+  border-top: 1px solid var(--line);
+}
+
+.news-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  box-sizing: border-box; /* the padding stays inside the panel's width */
+  padding: 10px 20px;
+  font: inherit;
+  color: var(--ink);
+  text-align: start; /* Arabic items start on the right */
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.news-item:hover {
+  background: #f7f8f9;
+}
+
+.news-item:hover .news-title {
+  color: var(--red);
+}
+
+.news-title {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.news-meta {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* Events page: the event type under the title, with its map color */
+.event-type {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.event-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ---------- Weapon reach and air defence (Weapon reach page of the side panel) ----------
+   Both boxes share the same pieces: a title that folds the box, named groups, and rows. */
+.weapons-panel {
+  padding: 4px 0 10px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+/* Title: folds / unfolds the panel */
+.key-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 14px;
+  font: 600 13px/1.2 inherit;
+  font-family: inherit;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.key-chevron {
+  font-size: 16px;
+  color: var(--ink-muted);
+}
+
+/* A named group of rows ("On the ground", "Houthis, Yemen"…) */
+.reach-group {
+  padding: 6px 0 2px;
+  border-top: 1px solid var(--line);
+}
+
+.key-group-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 14px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.key-title:focus-visible,
+.key-reset:focus-visible,
+.reach-weapon:focus-visible,
+.reach-remove:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+}
+
+/* Small text button: "Show everything", "Remove all", "Cancel" */
+.key-reset {
+  align-self: flex-start;
+  margin: 6px 14px 0;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.key-reset:hover {
+  color: var(--red-dark);
+}
+
+/* ---------- Weapon reach ---------- */
+.reach-hint {
+  margin: 0;
+  padding: 0 14px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+/* "Click the map where … would launch from" */
+.reach-placing {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 10px 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--line);
+  border-left: 2px solid var(--red);
+}
+
+.reach-placing .key-reset {
+  margin: 4px 0 0;
+}
+
+/* One weapon: name + km, a bar comparing its range with the others, and its type */
+.reach-weapon {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 6px 14px;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+
+.reach-weapon:hover {
+  background: #f7f8f9;
+}
+
+.reach-weapon.active {
+  background: var(--red-soft);
+  border-left-color: var(--ink);
+}
+
+.reach-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.reach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reach-km {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.reach-bar {
+  height: 3px;
+  background: #eef0f2;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.reach-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.reach-type {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* The weapon reach box: same pieces as the map key */
+.weapons-panel {
+  overflow: hidden;
+  /* the list inside scrolls, not the whole box */
+}
+
+/* The weapons (or countries) list: shows 4, then scrolls.
+   4 weapons = group name (27px) + 4 rows of 51px. 4 countries = 4 rows of 45px. */
+.reach-list {
+  flex: 1 1 auto;
+  min-height: 45px;
+  /* one row: on a short screen the list can shrink, but always shows at least one */
+  max-height: 231px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* scrolling the list doesn't zoom or scroll the page behind */
+}
+
+.reach-list-countries {
+  max-height: 180px;
+}
+
+/* The placed weapons can also get long: they scroll on their own */
+.reach-placed {
+  flex-shrink: 0;
+  max-height: 140px;
+  overflow-y: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.reach-placed-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-right: 14px;
+}
+
+.reach-placed-head .key-reset {
+  margin: 0;
+}
+
+.reach-placed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px 3px 14px;
+  font-size: 12px;
+}
+
+.reach-placed-row .reach-name {
+  flex: 1;
+}
+
+.reach-remove {
+  width: 24px;
+  height: 24px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--ink-muted);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.reach-remove:hover {
+  color: var(--red-dark);
+  background: #eef0f2;
+}
+
+.reach-border {
+  padding: 0 14px 10px;
+}
+
+.reach-toggle {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  background: var(--line);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.reach-toggle:hover {
+  background: #eef0f2;
+}
+
+.reach-toggle.on {
+  color: #0e1217;
+  background: #ffd666;
+  border-color: #ffd666;
+}
+
+.reach-toggle:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.reach-toggle:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.reach-border .reach-hint {
+  padding: 0;
+}
+
+.reach-error {
+  color: var(--red);
+}
+
+/* No weapons (e.g. Egypt): no empty space, the box shrinks to its text */
+.reach-list:empty {
+  display: none;
+}
+
+/* Air defence rows are divs (they hold a button), so they need the box sizing a button has by itself */
+div.reach-weapon {
+  box-sizing: border-box;
+  width: 100%;
+  cursor: pointer;
+}
+
+/* Air defence rows: the site count and the "Place it" button on one line */
+.defence-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.place-btn {
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.place-btn:hover,
+.place-btn[aria-pressed='true'] {
+  background: #eef0f2;
+}
+
+.defence-note {
+  padding-top: 6px;
+}
