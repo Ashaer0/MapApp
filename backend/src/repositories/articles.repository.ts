@@ -118,7 +118,14 @@ export async function deleteUnusedImages(): Promise<number> {
           SELECT 1 FROM articles a
            WHERE a.cover_image_id = i.id
               OR a.body LIKE '%src="/api/articles/images/' || i.id || '"%'
-        )`,
+        )
+        -- History stories use the same pictures: their cover, step pictures and pictures in "Why"
+        AND NOT EXISTS (
+          SELECT 1 FROM history_events h
+           WHERE h.cover_image_id = i.id
+              OR h.why LIKE '%src="/api/articles/images/' || i.id || '"%'
+        )
+        AND NOT EXISTS (SELECT 1 FROM history_steps s WHERE s.image_id = i.id)`,
   );
   return result.rowCount ?? 0;
 }

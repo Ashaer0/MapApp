@@ -8,6 +8,7 @@ export const app = express();
 
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',').map((o) => o.trim()) }));
 app.use('/api/layers', express.json({ limit: '5mb' }));
+app.use('/api/history', express.json({ limit: '1mb' })); // a whole story at once: steps, movers, weapons
 app.use(express.json());
 
 app.use('/api', routes);

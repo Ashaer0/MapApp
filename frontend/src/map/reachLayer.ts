@@ -28,8 +28,8 @@ function ringColor(t: number) {
 
 // The borders file is only downloaded the first time someone asks for a reach, then kept
 let borders: Promise<FeatureCollection> | null = null
-function loadBorders() {
-  if (!borders) {
+export function loadBorders() {
+    if (!borders) {
     borders = fetch('/borders.json').then((res) => {
       if (!res.ok) throw new Error('Could not load the country borders')
       return res.json()
