@@ -23,21 +23,6 @@ export async function getPublishedArticle(req: Request, res: Response, next: Nex
   }
 }
 
-// GET /api/articles/images/5 — a picture of an article (public)
-export async function getImage(req: Request, res: Response, next: NextFunction) {
-  try {
-    const image = await articlesService.getImage(readId(req.params.id));
-    res.set({
-      'Content-Type': image.content_type,
-      'Cache-Control': 'public, max-age=31536000, immutable', // a saved picture never changes: browsers keep it a year
-      'X-Content-Type-Options': 'nosniff', // the browser must treat it as the picture type, nothing else
-    });
-    res.send(image.data);
-  } catch (err) {
-    next(err);
-  }
-}
-
 // ---------- Admin ----------
 
 // GET /api/articles/admin — every article, drafts too
@@ -82,16 +67,6 @@ export async function deleteArticle(req: Request, res: Response, next: NextFunct
   try {
     await articlesService.deleteArticle(readId(req.params.id));
     res.status(204).end();
-  } catch (err) {
-    next(err);
-  }
-}
-
-// POST /api/articles/images (multipart form with "file") → { id, url }
-export async function uploadImage(req: Request, res: Response, next: NextFunction) {
-  try {
-    if (!req.file) throw AppError.badRequest('Choose a picture');
-    res.status(201).json(await articlesService.uploadImage(req.file.buffer));
   } catch (err) {
     next(err);
   }

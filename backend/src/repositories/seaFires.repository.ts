@@ -19,7 +19,7 @@ export async function isEmptyIn(box: [number, number, number, number]): Promise<
 }
 
 // Deletes the fires at sea the satellite check made (created_by is empty) that are older than `hours`.
-// Events an admin added are kept. The hot spots stay in sea_hotspots (their event_id becomes empty):
+// Events an admin added or checked (wrote a card for) are kept. The hot spots stay in sea_hotspots (their event_id becomes empty):
 // they still stop the same platform coming back as a "new" fire. Returns how many were deleted.
 export async function deleteOldEvents(hours: number): Promise<number> {
   const { rowCount } = await db.query(
@@ -28,6 +28,7 @@ export async function deleteOldEvents(hours: number): Promise<number> {
       WHERE e.event_type_id = t.id
         AND t.code = 'sea_fire'
         AND e.created_by IS NULL
+        AND e.checked_by IS NULL
         AND e.occurred_at < now() - make_interval(hours => $1)`,
     [hours],
   );

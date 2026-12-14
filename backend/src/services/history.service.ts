@@ -1,4 +1,4 @@
-import * as articlesRepository from '../repositories/articles.repository';
+import * as imagesRepository from '../repositories/images.repository';
 import * as historyRepository from '../repositories/history.repository';
 import type { HistoryInput } from '../types/history.types';
 import { AppError } from '../utils/AppError';
@@ -13,7 +13,7 @@ export async function getPublishedStories() {
 
 // A draft is "not found" for visitors
 export async function getPublishedStory(id: number) {
-    const story = await historyRepository.findById(id, true);
+  const story = await historyRepository.findById(id, true);
   if (!story || story.status !== 'published') throw AppError.notFound('Story not found');
   return story;
 }
@@ -67,7 +67,7 @@ async function checkStory(input: HistoryInput): Promise<HistoryInput> {
   // Pictures: the cover, the step pictures, and any picture inside "Why"
   const imageIds = [input.coverImageId, ...input.steps.map((s) => s.imageId), ...imageIdsIn(why)].filter((id): id is number => id !== null);
   for (const id of new Set(imageIds)) {
-    if (!(await articlesRepository.imageExists(id))) throw AppError.badRequest('A picture does not exist anymore. Remove it and upload it again.');
+    if (!(await imagesRepository.imageExists(id))) throw AppError.badRequest('A picture does not exist anymore. Remove it and upload it again.');
   }
 
   // Weapons: every one must exist, and be listed once

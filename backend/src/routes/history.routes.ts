@@ -19,6 +19,6 @@ historyRoutes.post('/', requireAdmin, createStory);
 historyRoutes.put('/:id', requireAdmin, updateStory);
 historyRoutes.delete('/:id', requireAdmin, deleteStory);
 
-// Public. Pictures use the articles' address: /api/articles/images/:id
+// Public. Pictures: /api/images/:id
 historyRoutes.get('/', getPublishedStories);
 historyRoutes.get('/:id', getPublishedStory);

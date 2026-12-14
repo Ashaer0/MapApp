@@ -225,6 +225,234 @@
   color: var(--ink-muted);
 }
 
+/* ---------- An event's card (the popup of an event) ----------
+   No padding of its own: the photo reaches the card's edges. */
+.maplibregl-popup.event-popup .maplibregl-popup-content {
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(29, 35, 41, 0.28);
+}
+
+/* ✕ as a round white button, so it shows on a photo too */
+.maplibregl-popup.event-popup .maplibregl-popup-close-button {
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.event-card {
+  width: 290px;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.event-card-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The photo: full width, its own shape (never cut); a very tall one stops at 200px */
+.event-card-photo {
+  position: relative;
+  background: #f3f1ec;
+}
+
+.event-card-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+  object-fit: contain;
+}
+
+.event-card-chip {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px 3px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.event-card-chip.checked {
+  color: #1d6b45;
+  background: #e3f4ea;
+}
+
+/* A satellite fire nobody checked: instead of a photo */
+.event-card-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 40px 12px 14px; /* room for ✕ on the right */
+  background: #fdf8ee;
+  border-bottom: 1px solid #f1e6cc;
+}
+
+.event-card-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: #c0392b;
+  background: #fdf1dc;
+  border-radius: 8px;
+}
+
+.event-card-banner-icon .event-card-icon {
+  width: 19px;
+  height: 19px;
+}
+
+.event-card-banner strong {
+  display: block;
+  font-size: 13px;
+}
+
+.event-card-banner span {
+  font-size: 11.5px;
+  color: #8a5a0b;
+}
+
+.event-card-body {
+  padding: 12px 14px 0;
+}
+
+/* No photo and no banner: ✕ sits over the type line, so leave it room */
+.event-card > .event-card-body:first-child .event-card-type {
+  padding-right: 30px;
+}
+
+.event-card-type {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.event-card-type-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.event-card-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.event-card-title {
+  margin: 5px 0 6px;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.event-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.event-card-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.event-card-meta .event-card-icon {
+  color: var(--ink-muted);
+}
+
+/* Long texts scroll inside the card */
+.event-card-text {
+  max-height: 140px;
+  margin: 9px 0 0;
+  overflow-y: auto;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-line; /* keeps the admin's line breaks */
+}
+
+.event-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 8px 8px 8px 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  border-top: 1px solid var(--line);
+}
+
+.maplibregl-popup .event-card-source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  color: var(--gold);
+  text-decoration: none;
+}
+
+.event-card-source a:hover {
+  text-decoration: underline;
+}
+
+.event-card-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 5px 8px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.event-card-zoom:hover {
+  color: var(--ink);
+  background: #f0f2f3;
+}
+
+.event-card-zoom:focus-visible,
+.event-card-source a:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 @media (max-width: 600px) {
 
   .map-side.map-side-right {

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { articleImageUrl } from '../api/articles'
+import { imageUrl } from '../api/images'
 import { storyDay } from '../map/historyLayer'
 import type { HistorySummary } from '../types'
 
@@ -68,7 +68,7 @@ export default function HistoryPanel({ stories, loading, error, onOpen, onClose 
           {stories.map((s) => (
             <li key={s.id} dir={s.language === 'ar' ? 'rtl' : 'ltr'}>
               <button type="button" className="story-list-item" onClick={() => onOpen(s.id)} disabled={loading}>
-                {s.cover_image_id !== null && <img src={articleImageUrl(s.cover_image_id)} alt="" loading="lazy" />}
+                {s.cover_image_id !== null && <img src={imageUrl(s.cover_image_id)} alt="" loading="lazy" />}
                 <span className="story-list-meta">
                   {storyDay(s.starts_at, s.language)} · {s.country_name ?? s.country_code}
                 </span>

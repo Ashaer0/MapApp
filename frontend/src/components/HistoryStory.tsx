@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { articleImageUrl, toEditorHtml } from '../api/articles'
+import { imageUrl, toEditorHtml } from '../api/images'
 import { stepTime, storyDay } from '../map/historyLayer'
 import type { HistoryEvent, HistoryStep } from '../types'
 
@@ -164,7 +164,7 @@ export default function HistoryStory({ story, activeStepId, onStep, onBack, onCl
                   </button>
                 </div>
 
-                {step.image_id !== null && <img className="dock-img" src={articleImageUrl(step.image_id)} alt="" />}
+                {step.image_id !== null && <img className="dock-img" src={imageUrl(step.image_id)} alt="" />}
 
                 <article className="dock-step" aria-live="polite">
                   {/* Number and time on one line, the title under them */}

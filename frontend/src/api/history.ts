@@ -1,4 +1,4 @@
-// Calls for the history stories. Their pictures use the articles' picture address (articleImageUrl).
+// Calls for the history stories. Their pictures: imageUrl in api/images.ts.
 import { api } from './client'
 import type { HistoryEvent, HistoryInput, HistorySummary } from '../types'
 

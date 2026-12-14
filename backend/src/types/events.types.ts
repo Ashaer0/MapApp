@@ -13,6 +13,9 @@ export interface PublicEvent {
   color: string | null;
   location_name: string | null;
   country_code: string | null; // "IR", "IL"… null = not set (old events)
+  image_id: number | null; // the photo on its card (null = no photo)
+  source: string | null; // a link or a name, e.g. "US Navy"
+  checked: boolean; // an admin checked it and wrote its card
 }
 
 export type EventStatus = 'unverified' | 'confirmed' | 'false';
@@ -42,4 +45,16 @@ export interface AdminEvent {
   lng: number;
   lat: number;
   created_by_username: string;
+  description: string | null; // the card: for the admin's "Card" form
+  image_id: number | null;
+  source: string | null;
+  checked: boolean;
+}
+
+// What the admin's "Card" form sends (PUT /api/events/:id/card)
+export interface EventCardInput {
+  title: string;
+  description: string | null;
+  image_id: number | null;
+  source: string | null;
 }
