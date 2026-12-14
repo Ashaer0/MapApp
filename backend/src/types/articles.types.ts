@@ -9,7 +9,7 @@ export interface ArticleSummary {
   language: ArticleLanguage;
   country_code: string | null; // 'IR', or null for no country
   country_name: string | null; // 'Iran'
-  cover_image_id: number | null; // its picture: /api/articles/images/:id
+  cover_image_id: number | null; // its picture: /api/images/:id
   lng: number | null; // the place for "See on map" (both null = no place)
   lat: number | null;
   status: ArticleStatus;
@@ -19,7 +19,7 @@ export interface ArticleSummary {
 
 // One whole article (GET /api/articles/:id): the list fields + the text
 export interface Article extends ArticleSummary {
-  body: string; // cleaned HTML: only safe tags, pictures only from /api/articles/images/:id
+  body: string; // cleaned HTML: only safe tags, pictures only from /api/images/:id
 }
 
 // What the admin sends to add or change an article

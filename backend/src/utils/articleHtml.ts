@@ -3,8 +3,9 @@
 // the simple tags the editor makes, and remove everything else. sanitize-html does the cleaning.
 import sanitizeHtml from 'sanitize-html';
 
-// Pictures inside the text may only be our own uploaded ones: <img src="/api/articles/images/12">
-export const IMAGE_SRC = /^\/api\/articles\/images\/(\d+)$/;
+// Pictures inside the text may only be our own uploaded ones: <img src="/api/images/12">
+// (or the old address <img src="/api/articles/images/12">, still in texts written before)
+export const IMAGE_SRC = /^\/api\/(?:articles\/)?images\/(\d+)$/;
 
 export function cleanArticleHtml(html: string): string {
   return sanitizeHtml(html, {
@@ -37,5 +38,5 @@ export function isEmptyHtml(html: string): boolean {
 
 // The ids of the pictures used inside the text
 export function imageIdsIn(html: string): number[] {
-  return [...html.matchAll(/src="\/api\/articles\/images\/(\d+)"/g)].map((m) => Number(m[1]));
+  return [...html.matchAll(/src="\/api\/(?:articles\/)?images\/(\d+)"/g)].map((m) => Number(m[1]));
 }

@@ -1,11 +1,9 @@
 import * as articlesRepository from '../repositories/articles.repository';
+import * as imagesRepository from '../repositories/images.repository';
 import type { ArticleFilters, ArticleInput } from '../types/articles.types';
 import { AppError } from '../utils/AppError';
 import { cleanArticleHtml, imageIdsIn, isEmptyHtml } from '../utils/articleHtml';
-import { pictureType } from '../utils/kmzPictures';
 import { checkCountry } from './countries.service';
-
-export const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB: every visitor downloads it, so keep pictures light
 
 // ---------- Visitors ----------
 
@@ -55,34 +53,13 @@ async function checkArticle(input: ArticleInput): Promise<ArticleInput> {
   if (isEmptyHtml(body)) throw AppError.badRequest('Write the article text');
 
   if (input.countryCode) await checkCountry(input.countryCode);
-  if (input.coverImageId !== null && !(await articlesRepository.imageExists(input.coverImageId))) {
+  if (input.coverImageId !== null && !(await imagesRepository.imageExists(input.coverImageId))) {
     throw AppError.badRequest('The cover picture does not exist. Upload it again.');
   }
   for (const imageId of imageIdsIn(body)) {
-    if (!(await articlesRepository.imageExists(imageId))) {
+    if (!(await imagesRepository.imageExists(imageId))) {
       throw AppError.badRequest('A picture in the text does not exist anymore. Remove it and upload it again.');
     }
   }
   return { ...input, body };
-}
-
-// ---------- Pictures ----------
-
-export async function getImage(id: number) {
-  const image = await articlesRepository.findImage(id);
-  if (!image) throw AppError.notFound('Picture not found');
-  return image;
-}
-
-// A picture the admin uploads (cover or inside the text) → its id and its address
-export async function uploadImage(data: Buffer): Promise<{ id: number; url: string }> {
-  if (data.length > MAX_IMAGE_BYTES) throw AppError.badRequest('The picture is too big (max 2 MB). Make it smaller and try again.');
-  // Checked from its bytes, not its name: only real PNG / JPEG / GIF / WEBP (no SVG: it can hold scripts)
-  const contentType = pictureType(data);
-  if (!contentType) throw AppError.badRequest('Only PNG, JPEG, GIF or WEBP pictures');
-
-  const id = await articlesRepository.insertImage(contentType, data);
-  // A good moment to tidy up: remove pictures nobody uses anymore (older than a day)
-  await articlesRepository.deleteUnusedImages();
-  return { id, url: `/api/articles/images/${id}` };
 }
