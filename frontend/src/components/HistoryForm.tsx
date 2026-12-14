@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { articleImageUrl, toEditorHtml, toSavedHtml, uploadArticleImage } from '../api/articles'
+import { imageUrl, toEditorHtml, toSavedHtml, uploadImage } from '../api/images'
 import { getErrorMessage, isUnauthorized } from '../api/client'
 import { createStory, updateStory } from '../api/history'
 import { fetchWeapons } from '../api/weapons'
@@ -155,7 +155,7 @@ export default function HistoryForm({ story, onDirtyChange, onLoggedOut }: Props
     setError('')
     setUploading(true)
     try {
-      return await uploadArticleImage(file)
+      return await uploadImage(file)
     } catch (err) {
       handleError(err)
       return null
@@ -167,7 +167,7 @@ export default function HistoryForm({ story, onDirtyChange, onLoggedOut }: Props
   // The editor's Picture button: errors become a message the editor shows under its toolbar
   async function uploadForEditor(file: File): Promise<string> {
     try {
-      return articleImageUrl(await uploadArticleImage(file))
+      return imageUrl(await uploadImage(file))
     } catch (err) {
       if (isUnauthorized(err)) onLoggedOut()
       throw new Error(getErrorMessage(err), { cause: err })
@@ -349,7 +349,7 @@ export default function HistoryForm({ story, onDirtyChange, onLoggedOut }: Props
         </span>
         {coverId !== null ? (
           <div className="cover-preview">
-            <img src={articleImageUrl(coverId)} alt="The cover picture" />
+            <img src={imageUrl(coverId)} alt="The cover picture" />
             <button type="button" className="btn btn-small btn-ghost" onClick={() => changed(setCoverId)(null)}>
               Remove
             </button>
@@ -441,7 +441,7 @@ export default function HistoryForm({ story, onDirtyChange, onLoggedOut }: Props
               </span>
               {s.image_id !== null ? (
                 <div className="cover-preview">
-                  <img src={articleImageUrl(s.image_id)} alt={`Picture of step ${i + 1}`} />
+                  <img src={imageUrl(s.image_id)} alt={`Picture of step ${i + 1}`} />
                   <button type="button" className="btn btn-small btn-ghost" onClick={() => editRow(setSteps, s.key, { image_id: null })}>
                     Remove
                   </button>
@@ -561,7 +561,7 @@ export default function HistoryForm({ story, onDirtyChange, onLoggedOut }: Props
             Add weapon
           </button>
         </div>
-        <p className="hint">From the Weapons tab. A weapon that's missing must be added there first.</p>
+        <p className="hint">From the Weapons tab (add a missing one there first). A weapon chosen on a mover is shown to visitors automatically.</p>
 
         {weaponsUsed.map((w) => (
           <div key={w.key} className="row history-weapon">

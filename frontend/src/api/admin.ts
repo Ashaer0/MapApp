@@ -5,6 +5,7 @@ import type {
   AdminNewsItem,
   NewsStatus,
   AdminEvent,
+  EventCardInput,
   EventStatus,
   EventType,
   ImportSummary,
@@ -217,4 +218,15 @@ export async function uploadIcon(file: File): Promise<number> {
   form.append('file', file)
   const { data } = await api.post<{ id: number }>('/icons', form)
   return data.id
+}
+// The card of one event (title, text, photo, source). Saving it marks the event "checked".
+export async function updateEventCard(id: number, card: EventCardInput): Promise<void> {
+  await api.put(`/events/${id}/card`, card)
+}
+
+// Deletes the card of one event: photo, source and "checked". A satellite fire also gets its satellite title and text back.
+// → the title and text the event has now
+export async function deleteEventCard(id: number): Promise<{ title: string; description: string | null }> {
+  const { data } = await api.delete<{ title: string; description: string | null }>(`/events/${id}/card`)
+  return data
 }

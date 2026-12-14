@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ARTICLES_PAGE_SIZE, articleImageUrl, articlePath, fetchArticles } from '../api/articles'
+import { ARTICLES_PAGE_SIZE, articlePath, fetchArticles } from '../api/articles'
+import { imageUrl } from '../api/images'
 import { fetchCountries } from '../api/countries'
 import type { NewsLang } from '../hooks/useNews'
 import { ALL, countryName } from '../map/filters'
@@ -87,7 +88,7 @@ export default function ArticlesPanel({ country, lang, onLang }: Props) {
         {articles.map((a) => (
           <li key={a.id} dir={a.language === 'ar' ? 'rtl' : 'ltr'}>
             <a className="news-item article-card" href={articlePath(a)}>
-              {a.cover_image_id !== null && <img className="article-card-cover" src={articleImageUrl(a.cover_image_id)} alt="" loading="lazy" />}
+              {a.cover_image_id !== null && <img className="article-card-cover" src={imageUrl(a.cover_image_id)} alt="" loading="lazy" />}
               <span className="news-meta">
                 {dateOf(a.published_at, a.language)}
                 {/* The country only in "All countries": otherwise it's the one chosen */}

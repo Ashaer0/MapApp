@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { articleImageUrl, articlePath, fetchArticle, fetchArticles, toEditorHtml } from '../api/articles'
+import { articlePath, fetchArticle, fetchArticles } from '../api/articles'
+import { imageUrl, toEditorHtml } from '../api/images'
 import { fetchCountries } from '../api/countries'
 import type { Article, ArticleSummary } from '../types'
 
@@ -120,7 +121,7 @@ export default function ArticlePage({ id }: { id: number }) {
               </p>
             </header>
 
-            {article.cover_image_id !== null && <img className="article-cover" src={articleImageUrl(article.cover_image_id)} alt="" />}
+            {article.cover_image_id !== null && <img className="article-cover" src={imageUrl(article.cover_image_id)} alt="" />}
 
             {/* The text was cleaned by the backend before saving (only safe tags), so it can be shown as HTML */}
             <div className="article-body" dangerouslySetInnerHTML={{ __html: toEditorHtml(article.body) }} />

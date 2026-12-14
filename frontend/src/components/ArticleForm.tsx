@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { articleImageUrl, createArticle, toEditorHtml, toSavedHtml, updateArticle, uploadArticleImage } from '../api/articles'
+import { createArticle, updateArticle } from '../api/articles'
+import { imageUrl, toEditorHtml, toSavedHtml, uploadImage } from '../api/images'
 import { getErrorMessage, isUnauthorized } from '../api/client'
 import type { Article, ArticleLanguage, ArticleStatus } from '../types'
 import CountrySelect from './CountrySelect'
@@ -45,7 +46,7 @@ export default function ArticleForm({ article, onDirtyChange, onLoggedOut }: Pro
   // Used by the editor's Picture button and by the cover
   async function upload(file: File): Promise<number> {
     try {
-      return await uploadArticleImage(file)
+      return await uploadImage(file)
     } catch (err) {
       if (isUnauthorized(err)) onLoggedOut()
       throw new Error(getErrorMessage(err), { cause: err }) // the editor shows it under the toolbar
@@ -141,7 +142,7 @@ export default function ArticleForm({ article, onDirtyChange, onLoggedOut }: Pro
         </span>
         {coverId !== null ? (
           <div className="cover-preview">
-            <img src={articleImageUrl(coverId)} alt="The cover picture" />
+            <img src={imageUrl(coverId)} alt="The cover picture" />
             <button type="button" className="btn btn-small btn-ghost" onClick={() => changed(setCoverId)(null)}>
               Remove
             </button>
@@ -158,7 +159,7 @@ export default function ArticleForm({ article, onDirtyChange, onLoggedOut }: Pro
           initialHtml={body}
           onChange={changed(setBody)}
           dir={dir}
-          onUploadImage={async (file) => articleImageUrl(await upload(file))}
+          onUploadImage={async (file) => imageUrl(await upload(file))}
         />
       </div>
 

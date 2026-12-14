@@ -644,6 +644,11 @@
   color: var(--muted);
 }
 
+/* "card + photo" after the type: an admin wrote the event's card */
+.row-sub .badge {
+  margin-inline-start: 6px;
+}
+
 .base-table .nowrap {
   white-space: nowrap;
 }
@@ -914,6 +919,11 @@
   gap: 10px;
   justify-content: flex-end;
   flex-wrap: wrap;
+}
+
+/* "Delete card" on the left, away from Save */
+.form-actions .card-delete {
+  margin-inline-end: auto;
 }
 
 .cover-preview {

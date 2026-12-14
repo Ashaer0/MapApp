@@ -2,24 +2,6 @@
 import { api } from './client'
 import type { Article, ArticleInput, ArticleSummary } from '../types'
 
-// The backend's address ('' on your computer, https://api.w3map.net online)
-const API_BASE = import.meta.env.VITE_API_URL ?? ''
-
-// The address of an article picture, for <img src>
-export function articleImageUrl(id: number): string {
-  return `${API_BASE}/api/articles/images/${id}`
-}
-
-// The text is saved with short picture addresses (src="/api/articles/images/12"), so it keeps working
-// if the backend's address changes. The browser needs the full address to show them:
-// toEditorHtml adds it (before showing or editing), toSavedHtml removes it again (before saving).
-export function toEditorHtml(html: string): string {
-  return API_BASE === '' ? html : html.replaceAll('src="/api/articles/images/', `src="${API_BASE}/api/articles/images/`)
-}
-export function toSavedHtml(html: string): string {
-  return API_BASE === '' ? html : html.replaceAll(`src="${API_BASE}/api/articles/images/`, 'src="/api/articles/images/')
-}
-
 // ---------- Admin ----------
 
 export async function fetchAdminArticles(): Promise<ArticleSummary[]> {
@@ -45,14 +27,6 @@ export async function updateArticle(id: number, input: ArticleInput): Promise<Ar
 
 export async function deleteArticle(id: number): Promise<void> {
   await api.delete(`/articles/${id}`)
-}
-
-// Uploads a picture (cover or inside the text) → its id
-export async function uploadArticleImage(file: File): Promise<number> {
-  const form = new FormData()
-  form.append('file', file)
-  const { data } = await api.post<{ id: number; url: string }>('/articles/images', form)
-  return data.id
 }
 
 // ---------- Visitors ----------

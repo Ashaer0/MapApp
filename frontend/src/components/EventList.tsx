@@ -3,6 +3,7 @@ import { deleteEvent, fetchAdminEvents, updateEventStatus } from '../api/admin'
 import { fetchCountries } from '../api/countries'
 import { getErrorMessage, isUnauthorized } from '../api/client'
 import EventForm from './EventForm'
+import EventCardForm from './EventCardForm'
 import type { AdminEvent, EventStatus } from '../types'
 
 interface Props {
@@ -37,6 +38,7 @@ export default function EventList({ onLoggedOut, onUnverifiedCount }: Props) {
   const [loaded, setLoaded] = useState(false)
   const [countryNames, setCountryNames] = useState<Record<string, string>>({}) // 'IR' → 'Iran'
   const [adding, setAdding] = useState(false) // true = the Add event form is open
+  const [carding, setCarding] = useState<AdminEvent | null>(null) // the event whose Card form is open
 
   // Filters
   const [status, setStatus] = useState<StatusFilter>('unverified')
@@ -164,6 +166,33 @@ export default function EventList({ onLoggedOut, onUnverifiedCount }: Props) {
           </button>
         </div>
         <EventForm onLoggedOut={onLoggedOut} />
+      </div>
+    )
+  }
+
+  // ---------- The Card form (photo, source…) of one event ----------
+
+  if (carding) {
+    return (
+      <div className="stack">
+        <EventCardForm
+          event={carding}
+          onLoggedOut={onLoggedOut}
+          onCancel={() => setCarding(null)}
+          onSaved={(card) => {
+            // Update its row without reloading everything
+            setEvents((list) => list.map((e) => (e.id === carding.id ? { ...e, ...card, checked: true } : e)))
+            setMessage(`Card saved: "${card.title}".`)
+            setCarding(null)
+          }}
+          onDeleted={(now) => {
+            setEvents((list) =>
+              list.map((e) => (e.id === carding.id ? { ...e, ...now, image_id: null, source: null, checked: false } : e)),
+            )
+            setMessage('Card deleted.')
+            setCarding(null)
+          }}
+        />
       </div>
     )
   }
@@ -328,6 +357,7 @@ export default function EventList({ onLoggedOut, onUnverifiedCount }: Props) {
                     <div className="row-sub">
                       <span className="event-dot" style={{ background: e.type_color ?? 'var(--muted)' }} />
                       {e.type_name} · by {e.created_by_username}
+                      {e.checked && <span className="badge confirmed">{e.image_id !== null ? 'card + photo' : 'card'}</span>}
                     </div>
                   </td>
                   <td className="muted">{nameOf(e.country_code)}</td>
@@ -350,6 +380,9 @@ export default function EventList({ onLoggedOut, onUnverifiedCount }: Props) {
                         False
                       </button>
                     )}
+                    <button className="btn btn-small btn-ghost" disabled={busy} onClick={() => setCarding(e)}>
+                      Card
+                    </button>
                     {/* Opens the map zoomed on the event, in a new tab (only confirmed events have a pin there) */}
                     <a className="btn btn-small btn-ghost" href={`/?focus=${e.lng},${e.lat}`} target="_blank" rel="noreferrer">
                       Map

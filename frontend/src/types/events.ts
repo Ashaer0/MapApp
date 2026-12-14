@@ -15,6 +15,9 @@ export interface MapEvent {
   color: string | null
   location_name: string | null
   country_code: string | null // "IR", "IL"… null = not set (old events)
+  image_id: number | null // the photo on its card: imageUrl(id) (null = no photo)
+  source: string | null // a link or a name, e.g. "US Navy"
+  checked: boolean // an admin checked it and wrote its card
 }
 
 // Event types for the admin form's dropdown (GET /api/events/types).
@@ -49,4 +52,17 @@ export interface AdminEvent {
   lng: number
   lat: number
   created_by_username: string
+  description: string | null // its card, for the "Card" form
+  image_id: number | null
+  source: string | null
+  checked: boolean
+}
+
+// What the admin's "Card" form sends (PUT /api/events/:id/card). Saving it marks the event "checked".
+export interface EventCardInput {
+  title: string
+  description: string | null
+  image_id: number | null
+  source: string | null
+  
 }
