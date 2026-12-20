@@ -1,4 +1,5 @@
 import * as eventsRepository from '../repositories/events.repository';
+import { SEA_FIRE_TEXT, SEA_FIRE_TITLE } from './seaFires.service';
 import { checkCountry } from './countries.service';
 import type { CreateEventInput, EventCardInput, EventStatus } from '../types/events.types';
 import { AppError } from '../utils/AppError';
@@ -52,14 +53,10 @@ export async function updateEventCard(id: number, input: EventCardInput, adminId
 }
 
 // Admin: delete the card of one event (photo, source, "checked").
-// A satellite fire gets these back (the same title as seaFires.service.ts gives it). It is "not checked" again,
+// A satellite fire gets its satellite title and text back (the same ones seaFires.service.ts gives it). It is "not checked" again,
 // so if it is older than a day, the next satellite check removes it like any other old fire.
-const SATELLITE_TITLE = 'Fire at sea, seen by satellite';
-const SATELLITE_TEXT =
-  'Heat detected by NASA FIRMS. It can be a ship on fire after an attack, but also a gas flare or burning oil. Not checked by a person.';
-
 export async function deleteEventCard(id: number) {
-  const now = await eventsRepository.clearCard(id, SATELLITE_TITLE, SATELLITE_TEXT);
+  const now = await eventsRepository.clearCard(id, SEA_FIRE_TITLE, SEA_FIRE_TEXT);
   if (!now) throw AppError.notFound('Event not found');
   return now;
 }
