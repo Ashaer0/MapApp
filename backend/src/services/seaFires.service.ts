@@ -8,12 +8,11 @@ import * as eventsRepository from '../repositories/events.repository';
 import { EVENT_HOURS, MIN_KM_FROM_LAND, NEAREST_COUNTRY_KM, SAME_PLACE_DAYS, SAME_PLACE_KM } from '../config/seaFires';
 import type { Hotspot } from '../types/seaFires.types';
 
-// "VIIRS_NOAA20_NRT" → "NOAA-20", for the event's description
-const SATELLITE_NAMES: Record<string, string> = {
-  VIIRS_SNPP_NRT: 'Suomi NPP',
-  VIIRS_NOAA20_NRT: 'NOAA-20',
-  VIIRS_NOAA21_NRT: 'NOAA-21',
-};
+// The title and text of every satellite fire. Short on purpose: the card already says
+// "Seen by satellite, not checked by our team yet" and "Source: NASA FIRMS".
+// (Also used by "Delete card" in events.service.ts, to give a fire its satellite text back.)
+export const SEA_FIRE_TITLE = 'Fire at sea, seen by satellite';
+export const SEA_FIRE_TEXT = 'Red alert detected by NASA.';
 
 // learnOnly = true on the very first run: save the hot spots (to learn where the platforms are) but make no events,
 // or every platform in the Gulf would appear as a fire on day one.
@@ -43,11 +42,8 @@ export async function saveHotspots(hotspots: Hotspot[], learnOnly: boolean): Pro
     const eventId = await eventsRepository.insert(
       {
         event_type_id: typeId,
-        title: 'Fire at sea, seen by satellite',
-        description:
-          `Heat detected by NASA FIRMS (${SATELLITE_NAMES[h.satellite] ?? h.satellite} satellite)` +
-          (h.frp !== null ? `, fire power ${h.frp} MW` : '') +
-          '. It can be a ship on fire after an attack, but also a new gas flare. Not checked by a person.',
+        title: SEA_FIRE_TITLE,
+        description: SEA_FIRE_TEXT,
         occurred_at: h.detectedAt,
         lng: h.lng,
         lat: h.lat,

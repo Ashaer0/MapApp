@@ -1,0 +1,415 @@
+/* layout.css: The frame of the map page: the side panel (menu, country picker, its pages), the map area,
+   the white boxes on the map, and the phone layout. */
+
+.map {
+  width: 100%;
+  height: 100%;
+}
+
+.app {
+  display: flex;
+  height: 100%;
+  color: var(--ink);
+  background: #ffffff;
+}
+
+.map-area {
+  position: relative; /* the boxes on the map are placed inside it */
+  flex: 1;
+  min-width: 0;
+}
+
+/* Boxes on the map (the admin editors, the ruler hint, "Loading events…"): white with a red top line */
+.map-panel {
+  position: absolute;
+  z-index: 1;
+  color: var(--ink);
+  font-size: 13px;
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--red);
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(29, 35, 41, 0.2);
+}
+
+/* "Loading events…" / "Could not load events…": top left of the map */
+.map-panel.status {
+  top: 12px;
+  left: 12px;
+  padding: 8px 14px;
+}
+
+/* Buttons on the map: red (main action), white with a border (ghost), red outline (delete).
+   ".map-area" in front: only here, the admin page keeps its own buttons. */
+.map-area .btn {
+  color: #ffffff;
+  background: var(--red);
+  border: 1px solid var(--red);
+  border-radius: 4px;
+}
+
+.map-area .btn:hover {
+  background: var(--red-dark);
+  border-color: var(--red-dark);
+}
+
+.map-area .btn-ghost {
+  color: var(--ink);
+  background: #ffffff;
+  border-color: var(--line-strong);
+}
+
+.map-area .btn-ghost:hover {
+  color: var(--ink);
+  background: #f4f5f6;
+  border-color: var(--ink-muted);
+}
+
+.map-area .btn-danger {
+  color: var(--red);
+  background: #ffffff;
+  border-color: var(--red);
+}
+
+.map-area .btn-danger:hover {
+  color: #ffffff;
+  background: var(--red);
+}
+
+.map-area .btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Error messages on the map */
+.map-area .error {
+  color: var(--red-dark);
+  background: var(--red-soft);
+  border: 1px solid #f3b5bf;
+  border-radius: 4px;
+}
+
+/* ---------- Side panel ---------- */
+.sidebar {
+  flex: 0 0 320px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 4px solid var(--red);
+  border-right: 1px solid #d6dbdf;
+  font-size: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The menu: Map, Events, News, Weapon reach */
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.side-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.side-nav-item svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.side-nav-item:hover {
+  background: #f4f5f6;
+}
+
+/* The open page: red, with a red bar on its left */
+.side-nav-item.active {
+  font-weight: 700;
+  color: var(--red);
+  background: var(--red-soft);
+  box-shadow: inset 3px 0 0 var(--red);
+}
+
+/* "4 new" next to News */
+.side-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--red);
+  border-radius: 10px;
+}
+
+/* Country picker */
+.side-country {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 20px 0;
+}
+
+.side-country-label {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.side-country select {
+  height: 38px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--red);
+  border-radius: 4px;
+}
+
+/* The chosen page */
+.side-body {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 16px;
+}
+
+/* The weapon reach and air defence boxes: part of the white panel here, not boxes floating on the map */
+.sidebar .map-panel {
+  position: static;
+  color: var(--ink);
+  font-size: 13px;
+  background: none;
+  backdrop-filter: none;
+  border: none;
+  border-radius: 0;
+}
+
+.side-section {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 0;
+}
+
+.side-section + .side-section {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.side-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+
+/* Section titles: small, bold, red */
+.side-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.side-section > .side-title {
+  padding: 0 20px;
+}
+
+/* "All news": a link-looking button */
+.side-link {
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.side-link:hover {
+  color: var(--red-dark);
+}
+
+.side-note {
+  margin: 8px 20px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.side-intro {
+  margin-top: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.side-error {
+  color: var(--red);
+}
+
+/* Visible keyboard focus everywhere on the page */
+.side-nav-item:focus-visible,
+.side-link:focus-visible,
+.news-item:focus-visible,
+.news-lang:focus-visible,
+.side-country select:focus-visible,
+.map-key-fold:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+}
+@media (max-width: 600px) {
+  .app {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    flex: none;
+    border-right: none;
+    border-bottom: 1px solid #d6dbdf;
+    overflow: visible;
+  }
+
+  .side-nav {
+    flex-direction: row;
+    gap: 0;
+    padding: 4px;
+    overflow-x: auto;
+    border-bottom: none;
+  }
+
+  .side-nav-item {
+    flex: none;
+    gap: 6px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+
+  .side-nav-item svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .side-nav-item.active {
+    box-shadow: inset 0 -3px 0 var(--red);
+  }
+
+  .side-badge {
+    margin-left: 0;
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+
+  .side-country {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px 8px;
+  }
+
+  .side-country select {
+    flex: 1;
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .side-body {
+    position: fixed;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 55%;
+    overflow-y: auto;
+    background: #ffffff;
+    border-top: 3px solid var(--red);
+    box-shadow: 0 -2px 8px rgba(29, 35, 41, 0.2);
+  }
+
+  /* On the Map page the map gets the whole screen */
+  .sidebar.view-map .side-body {
+    display: none;
+  }
+}
+
+/* Scrollbars inside the boxes: thin, a grey bar on white */
+.map-panel,
+.map-panel * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(29, 35, 41, 0.25) transparent;
+}
+/* ---------- About, Contact and Privacy pages ---------- */
+/* Links under the side panel: About · Contact · Privacy · عربي */
+.side-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: auto; /* at the bottom of the panel when it is short */
+  padding: 12px 20px 14px;
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.side-foot a {
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+
+.side-foot a:hover {
+  color: var(--red);
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  /* On phones the side panel is a bar at the top: keep the links small, on one line */
+  .side-foot {
+    padding: 4px 12px 6px;
+    font-size: 11px;
+    border-top: none;
+  }
+}
+
+/* "More articles" under the list */
+.side-more {
+  margin: 10px 20px 0;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--red);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.side-more:hover {
+  border-color: var(--red);
+}
+
+.side-more:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}

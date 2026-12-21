@@ -1,0 +1,53 @@
+/* base.css: The site's colours and fonts (:root variables), used by every other file. Change a colour here and it changes everywhere. */
+
+/* Colors used everywhere — change them here */
+:root {
+  --bg: #0e1217;
+  --card: #161b22;
+  --border: #2a313b;
+  --text: #e6e9ee;
+  --muted: #8b95a3;
+  /* Buttons and selected tabs are light, not colored: on the map, color is kept for the data
+     (red rockets, side colors, amber reach) */
+  --accent: #e6e9ee;
+  --accent-hover: #ffffff;
+  --on-accent: #0e1217; /* text on an accent background */
+  --input: #0e1217;
+  --success: #3fb27f;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  /* IBM Plex Sans for Latin text, IBM Plex Sans Arabic for Arabic text (same design, made to sit together) */
+  font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+}
+
+/* Buttons and form fields use the page font (browsers give them their own by default) */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* ---------- Map page: red and white ----------
+   The side panel on the left, the map on the right. */
+:root {
+  --red: #c8102e;
+  --red-dark: #8f0b20;
+  --red-soft: #fdecee; /* the open menu item */
+  --ink: #1d2329; /* text */
+  --ink-2: #3f4a54; /* quieter text */
+  --ink-muted: #5b6670; /* dates, notes */
+  --line: #e3e7ea; /* lines between parts */
+  --line-strong: #b9c2c8; /* borders of fields */
+}
+
+/* ---------- Map: History stories (gold = history, never live) ---------- */
+:root {
+  --gold: #a8730f;
+  --gold-soft: #fbf1dc;
+}

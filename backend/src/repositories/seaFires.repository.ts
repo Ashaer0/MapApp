@@ -19,7 +19,7 @@ export async function isEmptyIn(box: [number, number, number, number]): Promise<
 }
 
 // Deletes the fires at sea the satellite check made (created_by is empty) that are older than `hours`.
-// Events an admin added are kept. The hot spots stay in sea_hotspots (their event_id becomes empty):
+// Events an admin added or checked (wrote a card for) are kept. The hot spots stay in sea_hotspots (their event_id becomes empty):
 // they still stop the same platform coming back as a "new" fire. Returns how many were deleted.
 export async function deleteOldEvents(hours: number): Promise<number> {
   const { rowCount } = await db.query(
@@ -28,20 +28,28 @@ export async function deleteOldEvents(hours: number): Promise<number> {
       WHERE e.event_type_id = t.id
         AND t.code = 'sea_fire'
         AND e.created_by IS NULL
+        AND e.checked_by IS NULL
         AND e.occurred_at < now() - make_interval(hours => $1)`,
     [hours],
   );
   return rowCount ?? 0;
 }
 
-// True if the point is at sea: no country border within `km`.
+// True if the point is at sea: no land within `km`.
+// land_areas = the real coastline and islands (scripts/importLand.ts). country_borders is checked too, as a backup.
 // ::geography = measure in meters on the Earth (geometry would measure in degrees).
+// geom && ST_Expand(point, $4) = only the land pieces in a small box around the point: the map index finds them fast,
+// so the slow meter check runs on a few pieces only. $4 = km / 20 degrees, always more than km.
 export async function isAtSea(lng: number, lat: number, km: number): Promise<boolean> {
   const { rows } = await db.query(
-    `SELECT 1 FROM country_borders
+    `SELECT 1 FROM land_areas
+      WHERE geom && ST_Expand(${POINT}, $4)
+        AND ST_DWithin(geom::geography, ${POINT}::geography, $3)
+     UNION ALL
+     SELECT 1 FROM country_borders
       WHERE ST_DWithin(geom::geography, ${POINT}::geography, $3)
-      LIMIT 1`,
-    [lng, lat, km * 1000],
+     LIMIT 1`,
+    [lng, lat, km * 1000, km / 20],
   );
   return rows.length === 0;
 }

@@ -1,0 +1,825 @@
+/* map.css: Things on the map: the map key, popups, the ruler, and the admin's editors and icon picker. */
+
+/* ---------- Map key: a small see-through box, bottom left of the map ---------- */
+.map-key {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  bottom: 28px;
+  width: 235px;
+  max-height: calc(100% - 60px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px 12px 12px;
+  font-size: 13px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.75);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  border-top: 3px solid var(--red);
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(29, 35, 41, 0.2);
+}
+
+.map-key-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.map-key-fold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.map-key-fold svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-key .side-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.map-key-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.map-key-sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.map-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.map-key-row input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--red);
+}
+
+/* A side's layers: one step in */
+.map-key-layer {
+  padding-left: 23px;
+  font-size: 12px;
+}
+
+.map-key-layer.off {
+  opacity: 0.45;
+}
+
+/* The side's color, like its areas on the map */
+.map-key-area {
+  flex: none;
+  width: 20px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 1.5px solid;
+}
+
+/* ---------- Admin: the editors in a column on the right of the map, left of the zoom buttons ---------- */
+.map-side {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none; /* the empty space under the editor lets clicks go through to the map */
+}
+
+.map-side > * {
+  pointer-events: auto;
+}
+
+.map-side.map-side-right {
+  right: 52px;
+  width: 340px;
+}
+
+/* The map editor inside the column: placed by the column, not on its own */
+.map-side-right .editor {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: auto;
+  max-height: 100%;
+}
+
+/* The editor's list of layers: one side, then its layers (name · Hide · Edit) */
+.editor-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor-side-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.editor-layer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 2px 14px;
+}
+
+.editor-layer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+/* A hidden layer: greyed, so the admin sees at a glance what visitors don't */
+.editor-layer.hidden .editor-layer-name {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.editor-layer .btn-small {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+/* ---------- Popups on the map: white, with red links ----------
+   Each rule starts with .maplibregl-popup so it wins over MapLibre's own CSS, which loads after this file. */
+.maplibregl-popup .maplibregl-popup-content {
+  padding: 10px 28px 10px 12px;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(29, 35, 41, 0.18);
+}
+
+.maplibregl-popup .maplibregl-popup-content a {
+  color: var(--red);
+}
+
+.maplibregl-popup .maplibregl-popup-close-button {
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  font-size: 16px;
+  color: var(--ink-muted);
+  border-radius: 4px;
+}
+
+.maplibregl-popup .maplibregl-popup-close-button:hover {
+  color: var(--ink);
+  background: #f0f2f3;
+}
+
+.popup h3 {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.popup p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.popup .type {
+  margin-top: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* ---------- An event's card (the popup of an event) ----------
+   No padding of its own: the photo reaches the card's edges. */
+.maplibregl-popup.event-popup .maplibregl-popup-content {
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(29, 35, 41, 0.28);
+}
+
+/* ✕ as a round white button, so it shows on a photo too */
+.maplibregl-popup.event-popup .maplibregl-popup-close-button {
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.event-card {
+  width: 290px;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.event-card-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The photo: full width, its own shape (never cut); a very tall one stops at 200px */
+.event-card-photo {
+  position: relative;
+  background: #f3f1ec;
+}
+
+.event-card-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+  object-fit: contain;
+}
+
+.event-card-chip {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px 3px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.event-card-chip.checked {
+  color: #1d6b45;
+  background: #e3f4ea;
+}
+
+/* A satellite fire nobody checked: instead of a photo */
+.event-card-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 40px 12px 14px; /* room for ✕ on the right */
+  background: #fdf8ee;
+  border-bottom: 1px solid #f1e6cc;
+}
+
+.event-card-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: #c0392b;
+  background: #fdf1dc;
+  border-radius: 8px;
+}
+
+.event-card-banner-icon .event-card-icon {
+  width: 19px;
+  height: 19px;
+}
+
+.event-card-banner strong {
+  display: block;
+  font-size: 13px;
+}
+
+.event-card-banner span {
+  font-size: 11.5px;
+  color: #8a5a0b;
+}
+
+.event-card-body {
+  padding: 12px 14px 0;
+}
+
+/* No photo and no banner: ✕ sits over the type line, so leave it room */
+.event-card > .event-card-body:first-child .event-card-type {
+  padding-right: 30px;
+}
+
+.event-card-type {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.event-card-type-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.event-card-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.event-card-title {
+  margin: 5px 0 6px;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.event-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.event-card-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.event-card-meta .event-card-icon {
+  color: var(--ink-muted);
+}
+
+/* Long texts scroll inside the card */
+.event-card-text {
+  max-height: 140px;
+  margin: 9px 0 0;
+  overflow-y: auto;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-line; /* keeps the admin's line breaks */
+}
+
+.event-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 8px 8px 8px 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  border-top: 1px solid var(--line);
+}
+
+.maplibregl-popup .event-card-source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  color: var(--gold);
+  text-decoration: none;
+}
+
+.event-card-source a:hover {
+  text-decoration: underline;
+}
+
+.event-card-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 5px 8px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.event-card-zoom:hover {
+  color: var(--ink);
+  background: #f0f2f3;
+}
+
+.event-card-zoom:focus-visible,
+.event-card-source a:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+
+  .map-side.map-side-right {
+    left: 12px;
+    right: 52px;
+    width: auto;
+  }
+}
+
+/* ---------- Map editor (admins only) ---------- */
+.editor {
+  top: 12px;
+  right: 52px;
+  /* left of the zoom buttons */
+  width: 270px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+}
+
+.editor-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.editor-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tool {
+  padding: 5px 9px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tool:hover {
+  border-color: var(--red);
+}
+
+.tool.active {
+  color: #ffffff;
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.editor input,
+.editor select,
+.editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+
+.editor input:focus,
+.editor select:focus,
+.editor textarea:focus {
+  outline: none;
+  border-color: var(--red);
+}
+
+.editor input[type='checkbox'],
+.editor input[type='range'] {
+  accent-color: var(--red);
+}
+
+.editor input[type='color'] {
+  height: 32px;
+  padding: 2px;
+}
+
+.editor .editor-check {
+  flex-direction: row;
+  align-items: center;
+}
+
+.editor .editor-check input {
+  width: auto;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.editor-actions .btn {
+  flex: 1;
+}
+
+/* ---------- Sides ---------- */
+/* A color dot (legend, admin list) */
+.side-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  vertical-align: middle;
+}
+
+/* Older Chrome / Safari use these instead */
+.map-panel::-webkit-scrollbar,
+.map-panel ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.map-panel::-webkit-scrollbar-thumb,
+.map-panel ::-webkit-scrollbar-thumb {
+  background: rgba(29, 35, 41, 0.25);
+  border-radius: 3px;
+}
+
+.map-panel::-webkit-scrollbar-track,
+.map-panel ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Map tools ---------- */
+/* The ruler button: same look as the zoom buttons; dark when measuring */
+.maplibregl-ctrl-group .measure-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #333;
+}
+
+.maplibregl-ctrl-group .measure-button.active {
+  color: #ffffff;
+  background: var(--red);
+}
+
+/* How to use the ruler, bottom centre of the map */
+.measure-hint {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 8px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .measure-hint {
+    bottom: 90px; /* above the map key */
+    white-space: normal;
+    width: calc(100% - 48px);
+    text-align: center;
+  }
+}
+
+/* Map editor for bases & events: Latitude and Longitude side by side */
+.editor-coords {
+  display: flex;
+  gap: 8px;
+}
+
+.editor-coords label {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-coords input {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Icon picker (bases and frontline pins) ---------- */
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editor-field-name {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.icon-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* The saved icons as small square buttons; it scrolls when there are many */
+.icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.icon-choice {
+  width: 36px;
+  height: 36px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.icon-choice img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* "Type icon": a word instead of a picture */
+.icon-choice.none {
+  width: auto;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* The chosen one */
+.icon-choice.active {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2px rgba(200, 16, 46, 0.25);
+}
+
+.icon-choice:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}/* ---------- Map key: "On the map" (bases, airports, air defence, strikes…) ---------- */
+.map-key-section {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+/* "On the map" and "Show all" on one line */
+.map-key-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.map-key-section-head .map-key-sub {
+  margin: 0;
+}
+
+.map-key-link {
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.map-key-link:hover {
+  color: var(--red-dark);
+}
+
+.map-key-link:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+/* The same picture as on the map */
+.map-key-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+/* Strikes: a red dot (each event type has its own color on the map) */
+.map-key-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 4px;
+  background: var(--red);
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(29, 35, 41, 0.3);
+}
+
+.map-key-label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* How many: on the right, numbers lined up */
+.map-key-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+/* A type switched off steps back, like a hidden layer */
+.map-key-row.off .map-key-icon,
+.map-key-row.off .map-key-dot,
+.map-key-row.off .map-key-label {
+  opacity: 0.45;
+}/* Map key: sea fires, the glowing red dot they have on the map */
+.map-key-dot.fire {
+  background: #ff2a14;
+  border: 1.5px solid #a30d00;
+  box-shadow: 0 0 0 3px rgba(255, 40, 20, 0.25);
+}
+
+/* Map key: strikes, a small red pin like on the map */
+.map-key-pin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.map-key-pin path {
+  fill: var(--red);
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+.map-key-pin circle {
+  fill: #ffffff;
+}
+
+.map-key-row.off .map-key-pin {
+  opacity: 0.45;
+}

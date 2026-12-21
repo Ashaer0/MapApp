@@ -12,6 +12,8 @@ import { newsRoutes } from './news.routes';
 import { mapImportRoutes } from './mapImport.routes';
 import { iconsRoutes } from './icons.routes';
 import { articlesRoutes } from './articles.routes';
+import { historyRoutes } from './history.routes';
+import { imagesRoutes } from './images.routes';
 
 export const routes = Router();
 
@@ -36,3 +38,5 @@ routes.use('/news', newsRoutes);
 routes.use('/map-import', mapImportRoutes);
 routes.use('/icons', iconsRoutes);
 routes.use('/articles', articlesRoutes);
+routes.use('/history', historyRoutes);
+routes.use('/images', imagesRoutes); // the pictures of articles, history stories and event cards

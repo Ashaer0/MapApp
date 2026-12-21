@@ -41,7 +41,12 @@ import DefencePanel from '../components/Defencepanel'
 import { computeCoverage, coverageBounds, defenceColor as shadeOf, DEFENCE_TYPES, setupDefenceLayers, showCoverages, startRadarSweep } from '../map/Defencelayer'
 import NewsPanel from '../components/Newspanel'
 import ArticlesPanel from '../components/ArticlesPanel'
-import type { AlertsResponse, MapEvent, MapLayer, MapLocation, Weapon } from '../types'
+import HistoryPanel from '../components/HistoryPanel'
+import HistoryStory from '../components/HistoryStory'
+import HistoryTimeline from '../components/HistoryTimeline'
+import { fetchStories, fetchStory } from '../api/history'
+import { setupHistoryLayers, showHistory } from '../map/historyLayer'
+import type { AlertsResponse, HistoryEvent, HistoryStep, HistorySummary, MapEvent, MapLayer, MapLocation, Weapon } from '../types'
 
 // The editor is only downloaded when an admin is logged in. Visitors never load it.
 const MapEditor = lazy(() => import('../components/MapEditor'))
@@ -54,14 +59,17 @@ const ALERTS_REFRESH_MS = 10_000 // siren alerts change fast
 //   /?focus=51.39,35.69 → start zoomed on that place (lng,lat): the Bases admin's "Show on map"
 //   /?country=IR        → start on that country (an article's "Back to the map")
 //   /?tab=articles  or  /articles → open the Articles page of the side panel
+//   /?story=12          → open that history story
 const START = (() => {
   const params = new URLSearchParams(window.location.search)
   const focus = params.get('focus')?.split(',').map(Number)
   const country = params.get('country')?.toUpperCase() ?? ''
+  const story = Number(params.get('story'))
   return {
     focus: focus?.length === 2 && focus.every(Number.isFinite) ? (focus as [number, number]) : null,
     country: /^[A-Z]{2}$/.test(country) ? country : null,
     articles: params.get('tab') === 'articles' || window.location.pathname === '/articles',
+    story: Number.isInteger(story) && story > 0 ? story : null,
   }
 })()
 
@@ -108,7 +116,7 @@ export default function MapPage() {
 
   // The page open in the side panel: Map, Events, News or Weapon reach
   // ("Weapon reach" shows the weapons and air defence boxes; leaving it clears what they drew)
-  const [view, setView] = useState<View>(START.articles ? 'articles' : 'map')
+  const [view, setView] = useState<View>(START.story ? 'history' : START.articles ? 'articles' : 'map')
 
   const [newsSeenAt, setNewsSeenAt] = useState(() => Date.now()) // "new" = arrived after this time
   const [defenceId, setDefenceId] = useState<number | null>(null) // the air defence system whose coverage is shown
@@ -118,6 +126,16 @@ export default function MapPage() {
   const [reachOn, setReachOn] = useState(false) // "reach from the border" of the selected country
   const [reachLoading, setReachLoading] = useState(false)
   const [reachError, setReachError] = useState('')
+
+  // History stories: the published list (for the gold labels), and the one open in the side panel
+  const [stories, setStories] = useState<HistorySummary[]>([])
+  const [openStory, setOpenStory] = useState<HistoryEvent | null>(null)
+  // History mode: the History tab hides the side panel; the list of stories (or the open story) floats over the map
+  const historyMode = view === 'history'
+  const [storyLoading, setStoryLoading] = useState(false)
+  const [storyError, setStoryError] = useState('')
+  const [activeStepId, setActiveStepId] = useState<number | null>(null) // the step open in the panel
+  const [seek, setSeek] = useState<{ at: string; n: number } | null>(null) // a clicked step: the timeline jumps to its time
 
   async function loadLayers() {
     try {
@@ -160,6 +178,7 @@ export default function MapPage() {
       setupReachLayers(map)
       setupWeaponLayers(map)
       setupDefenceLayers(map) // under the bases, so the site icons stay on top of the coverage
+      setupHistoryLayers(map) // the gold borders of history stories, under the frontlines
       await setupLocationLayers(map) // bases and events last, so they're drawn on top
       setupEventLayers(map) // events above bases
       if (mapRef.current === map) setMap(map)
@@ -195,6 +214,9 @@ export default function MapPage() {
     fetchWeapons()
       .then(setWeapons)
       .catch((err) => console.error('Could not load weapons', err))
+    fetchStories()
+      .then(setStories)
+      .catch((err) => console.error('Could not load history stories', err))
   }, [])
 
   // Events: now and every minute
@@ -234,13 +256,14 @@ export default function MapPage() {
   // Bases and airports: only the switched-on types, only the selected country
   useEffect(() => {
     if (!map) return
-    const shown = locations.filter(
-      (l) => l.id !== hiddenItem.location && visible[l.type_code as Category] !== false && inCountry(l.country_code, country),
-    )
+    // In history mode the live map steps aside: no bases, events, frontlines or alerts
+    const shown = historyMode
+      ? []
+      : locations.filter((l) => l.id !== hiddenItem.location && visible[l.type_code as Category] !== false && inCountry(l.country_code, country))
     // Air defence sites show their system in the popup, e.g. "Iron Dome · 70 km"
     const systems = new Map(defenceWeapons.map((w) => [w.id, `${w.name} · ${w.range_km.toLocaleString()} km`]))
     showLocations(map, shown, systems) // grouped only when the Group button is on
-  }, [map, locations, visible, country, hiddenItem.location, weapons])
+  }, [map, locations, visible, country, hiddenItem.location, weapons, historyMode])
 
   // Reach from the border of the selected country: one ring per distance its weapons reach
   useEffect(() => {
@@ -280,14 +303,16 @@ export default function MapPage() {
     if (!map) return
     showEvents(
       map,
-      events.filter(
-        (e) =>
-          e.id !== hiddenItem.event &&
-          inCountry(e.country_code, country) &&
-          (e.icon === 'fire' ? visible.sea_fires : visible.events),
-      ),
+      historyMode
+        ? []
+        : events.filter(
+            (e) =>
+              e.id !== hiddenItem.event &&
+              inCountry(e.country_code, country) &&
+              (e.icon === 'fire' ? visible.sea_fires : visible.events),
+          ),
     )
-  }, [map, events, visible.events, visible.sea_fires, country, hiddenItem.event])
+  }, [map, events, visible.events, visible.sea_fires, country, hiddenItem.event, historyMode])
 
   // Frontlines: right country, side switched on, not the layer being edited,
   // and inside each layer only the shapes whose switch is on (frontlines / fighting / explosion)
@@ -296,6 +321,7 @@ export default function MapPage() {
     const shown = layers
       .filter(
         (l) =>
+          !historyMode &&
           l.name !== editingName &&
           inCountry(l.country_code, country) &&
           !hiddenSides.includes(l.side_id) &&
@@ -306,14 +332,14 @@ export default function MapPage() {
         geojson: { ...l.geojson, features: l.geojson.features.filter((f) => keepShape(f, visible)) },
       }))
     showShapes(map, shown)
-  }, [map, layers, editingName, visible, country, hiddenSides, hiddenLayers])
+  }, [map, layers, editingName, visible, country, hiddenSides, hiddenLayers, historyMode])
 
   // Siren alerts: only in the "All" and Israel tabs, only the switched-on types
   useEffect(() => {
     if (!map) return
-    const types = inCountry(ALERTS_COUNTRY, country) ? visibleAlertTypes(visible) : []
+    const types = inCountry(ALERTS_COUNTRY, country) && !historyMode ? visibleAlertTypes(visible) : []
     showAlerts(map, { ...alerts, alerts: alerts.alerts.filter((a) => types.includes(a.type)) })
-  }, [map, alerts, visible, country])
+  }, [map, alerts, visible, country, historyMode])
 
   // The air defence site the visitor clicked on the map, and its system (null = not an air defence site)
   const rangeSite = siteRangeId === null ? undefined : locations.find((l) => l.id === siteRangeId)
@@ -378,6 +404,38 @@ export default function MapPage() {
     })
     return () => setBaseClickHandler(null)
   }, [])
+
+  // History: a gold border and label for each story of the selected country
+  useEffect(() => {
+    if (!map) return
+    // History mode shows every story; the normal map only the selected country's
+    const shown = historyMode ? stories : stories.filter((s) => inCountry(s.country_code, country))
+    return showHistory(map, shown, openStory?.id ?? null, openStoryById)
+  }, [map, stories, country, openStory?.id, historyMode])
+
+  // History mode with the list open: zoom out so every story's label is on screen
+  const showingList = historyMode && !openStory
+  useEffect(() => {
+    if (!map || !showingList || stories.length === 0) return
+    // Extra room on every side: a label is about 240 px wide and sits above its point, so it must not be cut
+    const p = storyPadding()
+    const padding = { top: p.top + 70, bottom: p.bottom, left: p.left + 130, right: p.right + 130 }
+    if (stories.length === 1) {
+      map.flyTo({ center: [stories[0].label_lng, stories[0].label_lat], zoom: 4, padding })
+      return
+    }
+    const lngs = stories.map((s) => s.label_lng)
+    const lats = stories.map((s) => s.label_lat)
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: 5, duration: 800 })
+  }, [map, showingList, stories])
+
+  // /?story=12: open that story once the map is ready
+  const startStoryDone = useRef(false)
+  useEffect(() => {
+    if (startStoryDone.current || !map || !START.story) return
+    startStoryDone.current = true
+    openStoryById(START.story)
+  }, [map])
 
   // Placed weapons: the newest one's ring grows once
   useEffect(() => {
@@ -475,8 +533,78 @@ export default function MapPage() {
   // A page of the side panel was chosen
   function changeView(next: View) {
     if (view === 'reach' && next !== 'reach') closeTestMode()
+    if (next !== 'history') setOpenStory(null) // leaving History closes the story: the live map comes back
     if (next === 'news') setNewsSeenAt(Date.now()) // the visitor has seen them now
     setView(next)
+  }
+
+  // Open a history story (from the list or its gold label): load it whole, show it in the side panel,
+  // and move the map to its first step's camera (or to its label)
+  async function openStoryById(id: number) {
+    if (view === 'reach') closeTestMode()
+    setView('history')
+    setStoryError('')
+    setStoryLoading(true)
+    try {
+      const story = await fetchStory(id)
+      setOpenStory(story) // the side panel hides: the map gets wider
+      setActiveStepId(null)
+      // Move the camera a moment later, once the map has taken its new width
+      setTimeout(() => {
+        const first = story.steps.find((s) => s.camera_lng !== null)
+        if (first) moveToStep(first)
+        else map?.flyTo({ center: [story.label_lng, story.label_lat], zoom: 5, padding: storyPadding() })
+      }, 60)
+    } catch {
+      setStoryError('Could not open this story. Try again in a moment.')
+    } finally {
+      setStoryLoading(false)
+    }
+  }
+
+  // A step clicked in the panel: open it, jump the timeline to its time, and move the map
+  function clickStep(step: HistoryStep | null) {
+    setActiveStepId(step?.id ?? null)
+    if (!step) return
+    setSeek((old) => ({ at: step.happens_at, n: (old?.n ?? 0) + 1 }))
+    moveToStep(step)
+  }
+
+  // The timeline reached another step (playing, or the slider was dragged): open it and move the map
+  function timelineStep(step: HistoryStep | null) {
+    setActiveStepId(step?.id ?? null)
+    if (step) moveToStep(step)
+  }
+
+  // A step with a camera: the map flies there. A step without one leaves the map where it is.
+  function moveToStep(step: HistoryStep) {
+    if (step.camera_lng === null || step.camera_lat === null || step.camera_zoom === null) return
+    map?.flyTo({ center: [step.camera_lng, step.camera_lat], zoom: step.camera_zoom, padding: storyPadding() })
+  }
+
+   // Room around a story's camera: the map must not hide things under the story card (or the list) and the time bar
+  function storyPadding() {
+    const box = map?.getContainer().getBoundingClientRect()
+    if (!box) return { top: 40, bottom: 40, left: 40, right: 40 }
+    // Measure them: they change with the screen
+    const card = document.querySelector('.story-card, .story-panel')?.getBoundingClientRect()
+    const bar = document.querySelector('.history-timeline')?.getBoundingClientRect()
+    if (window.innerWidth > 600) {
+      // Computers: the card on the left, the time bar at the bottom
+      return {
+        top: 40,
+        bottom: (bar ? box.bottom - bar.top : 0) + 30,
+        left: (card ? card.right - box.left : 0) + 40,
+        right: rightRoom(),
+      }
+    }
+    // Phones: the time bar at the top, the card at the bottom
+    return {
+      top: (bar ? bar.bottom - box.top : 0) + 20,
+      bottom: (card ? box.bottom - card.top : 0) + 20,
+      left: 20,
+      right: 50,
+    }
   }
 
   // Events page: fly to the event that was clicked
@@ -575,6 +703,8 @@ export default function MapPage() {
     page = (
       <NewsPanel title={newsTitle} emptyText={newsEmpty} news={news} error={newsError} loaded={newsLoaded} lang={newsLang} onLang={setNewsLang} />
     )
+  } else if (view === 'history') {
+    page = null // history mode: the side panel is hidden, the stories float over the map
   } else if (view === 'articles') {
     // key: a new country or language gives a fresh list, starting from the newest
     page = <ArticlesPanel key={`${country}|${newsLang}`} country={country} lang={newsLang} onLang={setNewsLang} />
@@ -620,7 +750,8 @@ export default function MapPage() {
   }
 
   return (
-    <div className="app">
+    // History mode hides the side panel (story-mode): the map and the history card get the screen
+    <div className={historyMode ? 'app story-mode' : 'app'}>
       <Sidebar view={view} onView={changeView} newCount={newNews} countries={countries} country={country} onSelectCountry={selectCountry}>
         {page}
       </Sidebar>
@@ -628,9 +759,25 @@ export default function MapPage() {
       <div className="map-area">
         <div ref={containerRef} className="map" />
 
-        {status && <div className="map-panel status">{status}</div>}
+        {status && !historyMode && <div className="map-panel status">{status}</div>}
 
-        <MapLegend
+        {/* History mode: the open story, or the list of stories to choose from, over the map */}
+        {historyMode &&
+          (openStory ? (
+            <HistoryStory
+              key={`story-${openStory.id}`} // a new story starts on its first tab
+              story={openStory}
+              activeStepId={activeStepId}
+              onStep={clickStep}
+              onBack={() => setOpenStory(null)}
+              onClose={() => changeView('map')}
+              timeline={map && <HistoryTimeline key={`timeline-${openStory.id}`} map={map} story={openStory} seek={seek} onStepChange={timelineStep} />}
+            />
+          ) : (
+            <HistoryPanel stories={stories} loading={storyLoading} error={storyError} onOpen={openStoryById} onClose={() => changeView('map')} />
+          ))}
+
+        {!historyMode && <MapLegend
           sides={sidesInCountry(layers, country)}
           allCountries={country === ALL}
           hiddenSides={hiddenSides}
@@ -643,7 +790,7 @@ export default function MapPage() {
           counts={typeCounts}
           typeIcons={typeIcons}
           onShowAll={() => setVisible(ALL_VISIBLE)}
-        />
+        />}
 
         {/* Right side: the map editors (admins only), left of the zoom buttons */}
         {isAdmin && map && (

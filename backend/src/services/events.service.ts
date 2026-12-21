@@ -1,6 +1,7 @@
 import * as eventsRepository from '../repositories/events.repository';
+import { SEA_FIRE_TEXT, SEA_FIRE_TITLE } from './seaFires.service';
 import { checkCountry } from './countries.service';
-import type { CreateEventInput, EventStatus } from '../types/events.types';
+import type { CreateEventInput, EventCardInput, EventStatus } from '../types/events.types';
 import { AppError } from '../utils/AppError';
 import { FOREIGN_KEY_VIOLATION } from '../config/db';
 
@@ -40,6 +41,26 @@ export async function updateEvent(id: number, input: Omit<CreateEventInput, 'sta
   if (changed === 0) throw AppError.notFound('Event not found');
 }
 
+// Admin: write the card of one event (title, text, photo, source). It becomes "checked".
+export async function updateEventCard(id: number, input: EventCardInput, adminId: number) {
+  let changed: number;
+  try {
+    changed = await eventsRepository.updateCard(id, input, adminId);
+  } catch (err: any) {
+    throw linkError(err);
+  }
+  if (changed === 0) throw AppError.notFound('Event not found');
+}
+
+// Admin: delete the card of one event (photo, source, "checked").
+// A satellite fire gets its satellite title and text back (the same ones seaFires.service.ts gives it). It is "not checked" again,
+// so if it is older than a day, the next satellite check removes it like any other old fire.
+export async function deleteEventCard(id: number) {
+  const now = await eventsRepository.clearCard(id, SEA_FIRE_TITLE, SEA_FIRE_TEXT);
+  if (!now) throw AppError.notFound('Event not found');
+  return now;
+}
+
 // A wrong id in a link (type, target, admin) → a clear 400 instead of a database error
 function linkError(err: any) {
   if (err?.code === FOREIGN_KEY_VIOLATION) {
@@ -47,6 +68,7 @@ function linkError(err: any) {
     if (constraint === 'fk_events_type') return AppError.badRequest('event_type_id does not exist');
     if (constraint === 'fk_events_location') return AppError.badRequest('location_id does not exist');
     if (constraint === 'fk_events_created_by') return AppError.badRequest('admin does not exist');
+    if (constraint === 'fk_events_image') return AppError.badRequest('image_id does not exist: upload the photo again');
     return AppError.badRequest('A linked record does not exist');
   }
   return err;

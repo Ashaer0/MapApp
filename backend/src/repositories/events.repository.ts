@@ -1,5 +1,5 @@
 import { db } from '../config/db';
-import type { AdminEvent, CreateEventInput, EventStatus, PublicEvent } from '../types/events.types';
+import type { AdminEvent, CreateEventInput, EventCardInput, EventStatus, PublicEvent } from '../types/events.types';
 
 // PostGIS points: ST_MakePoint(lng, lat) to write, ST_X = lng and ST_Y = lat to read.
 // Always longitude first: no axis-order trap like in MySQL 8.
@@ -10,7 +10,8 @@ export async function findConfirmedSince(since: Date): Promise<PublicEvent[]> {
     `SELECT e.id, e.event_type_id, e.title, e.description, e.occurred_at, e.created_at,
             ST_X(e.geom) AS lng, ST_Y(e.geom) AS lat,
             t.name AS type_name, t.icon, t.color,
-            l.name AS location_name, e.country_code
+            l.name AS location_name, e.country_code,
+            e.image_id, e.source, (e.checked_by IS NOT NULL) AS checked
        FROM events e
        JOIN event_types t ON t.id = e.event_type_id
        LEFT JOIN locations l ON l.id = e.location_id
@@ -67,7 +68,8 @@ export async function findRecentForAdmin(status?: EventStatus): Promise<AdminEve
             t.name AS type_name, t.color AS type_color,
             e.country_code,
             ST_X(e.geom) AS lng, ST_Y(e.geom) AS lat, -- for "Show on map"
-            COALESCE(a.username, 'Satellite (automatic)') AS created_by_username
+            COALESCE(a.username, 'Satellite (automatic)') AS created_by_username,
+            e.description, e.image_id, e.source, (e.checked_by IS NOT NULL) AS checked
        FROM events e
        JOIN event_types t ON t.id = e.event_type_id
        LEFT JOIN admins a ON a.id = e.created_by -- LEFT: satellite events have no admin and must still be listed
@@ -113,4 +115,36 @@ export async function update(id: number, input: Omit<CreateEventInput, 'status'>
     values,
   );
   return result.rowCount ?? 0;
+}
+
+// The admin's "Card" form: title, text, photo, source. The event becomes "checked" by this admin.
+// Returns how many rows matched (0 = no event with that id).
+export async function updateCard(id: number, input: EventCardInput, adminId: number): Promise<number> {
+  const result = await db.query(
+    `UPDATE events
+        SET title = $1, description = $2, image_id = $3, source = $4, checked_by = $5
+      WHERE id = $6`,
+    [input.title, input.description, input.image_id, input.source, adminId, id],
+  );
+  return result.rowCount ?? 0;
+}
+
+// The admin's "Delete card": the photo, the source and "checked" are removed.
+// A satellite fire (created_by is empty) also gets a satellite title and text back, since its own were replaced by the card;
+// an admin's own event keeps its title and text. Returns the title and text it has now (null = no event with that id).
+export async function clearCard(
+  id: number,
+  satelliteTitle: string,
+  satelliteText: string,
+): Promise<{ title: string; description: string | null } | null> {
+  const { rows } = await db.query<{ title: string; description: string | null }>(
+    `UPDATE events
+        SET image_id = NULL, source = NULL, checked_by = NULL,
+            title = CASE WHEN created_by IS NULL THEN $2 ELSE title END,
+            description = CASE WHEN created_by IS NULL THEN $3 ELSE description END
+      WHERE id = $1
+      RETURNING title, description`,
+    [id, satelliteTitle, satelliteText],
+  );
+  return rows[0] ?? null;
 }

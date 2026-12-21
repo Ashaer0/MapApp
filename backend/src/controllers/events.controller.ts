@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as eventsService from '../services/events.service';
-import type { CreateEventInput, EventStatus } from '../types/events.types';
+import type { CreateEventInput, EventCardInput, EventStatus } from '../types/events.types';
 import { AppError } from '../utils/AppError';
 
 const STATUSES: EventStatus[] = ['unverified', 'confirmed', 'false'];
@@ -47,6 +47,28 @@ export async function updateEvent(req: Request, res: Response, next: NextFunctio
     const keepTarget = req.body.location_id === undefined;
     await eventsService.updateEvent(id, input, keepTarget);
     res.json({ id });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// PUT /api/events/:id/card  { title, description, image_id, source }  (admin only)
+// The card visitors see when they click the event. Saving it marks the event "checked".
+export async function updateEventCard(req: Request, res: Response, next: NextFunction) {
+  try {
+    const id = readId(req.params.id);
+    const input = readCardBody(req.body);
+    await eventsService.updateEventCard(id, input, res.locals.adminId);
+    res.json({ id });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// DELETE /api/events/:id/card  (admin only) → { title, description } it has now
+export async function deleteEventCard(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json(await eventsService.deleteEventCard(readId(req.params.id)));
   } catch (err) {
     next(err);
   }
@@ -163,4 +185,26 @@ function readCreateEventBody(body: any): CreateEventInput {
     country_code: countryCode,
     status,
   };
+}
+
+// Checks the card form's body. Throws 400 on bad input.
+function readCardBody(body: any): EventCardInput {
+  if (!body || typeof body !== 'object') throw AppError.badRequest('Body must be JSON');
+
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  if (title.length < 1 || title.length > 200) throw AppError.badRequest('title is required (max 200 characters)');
+
+  const description = typeof body.description === 'string' && body.description.trim() !== '' ? body.description.trim() : null;
+  if (description !== null && description.length > 4000) throw AppError.badRequest('description: max 4000 characters');
+
+  let imageId: number | null = null;
+  if (body.image_id != null) {
+    imageId = Number(body.image_id);
+    if (!Number.isInteger(imageId) || imageId < 1) throw AppError.badRequest('image_id must be a positive whole number');
+  }
+
+  const source = typeof body.source === 'string' && body.source.trim() !== '' ? body.source.trim() : null;
+  if (source !== null && source.length > 500) throw AppError.badRequest('source: max 500 characters');
+
+  return { title, description, image_id: imageId, source };
 }
