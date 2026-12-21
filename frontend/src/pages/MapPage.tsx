@@ -47,6 +47,7 @@ import HistoryTimeline from '../components/HistoryTimeline'
 import { fetchStories, fetchStory } from '../api/history'
 import { setupHistoryLayers, showHistory } from '../map/historyLayer'
 import type { AlertsResponse, HistoryEvent, HistoryStep, HistorySummary, MapEvent, MapLayer, MapLocation, Weapon } from '../types'
+import { MapBottomAd } from '../components/Ads'
 
 // The editor is only downloaded when an admin is logged in. Visitors never load it.
 const MapEditor = lazy(() => import('../components/MapEditor'))
@@ -760,6 +761,9 @@ export default function MapPage() {
         <div ref={containerRef} className="map" />
 
         {status && !historyMode && <div className="map-panel status">{status}</div>}
+
+        {/* An ad at the bottom of the map (admin page → Ads). Not in History: its time bar is there */}
+        {!historyMode && <MapBottomAd />}
 
         {/* History mode: the open story, or the list of stories to choose from, over the map */}
         {historyMode &&

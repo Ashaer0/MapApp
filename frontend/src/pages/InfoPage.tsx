@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { AdSlot } from '../components/Ads'
 
 // The 3 simple pages for visitors (and for Google AdSense): /about, /contact and /privacy.
 // Each one in English and Arabic: /about = English, /about?lang=ar = Arabic.
@@ -338,6 +339,7 @@ export default function InfoPage({ page }: { page: InfoPageName }) {
             )}
           </section>
         ))}
+        <AdSlot placement="info_bottom" />
       </main>
     </div>
   )

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ALL, countryName } from '../map/filters'
+import { AdSlot } from './Ads'
 
 export type View = 'map' | 'events' | 'news' | 'reach' | 'articles' | 'history'
 
@@ -103,11 +104,14 @@ export default function Sidebar({ view, onView, newCount, countries, country, on
 
       <div className="side-body">{children}</div>
 
+      <AdSlot placement="side_panel" />
+
       {/* Links to the About, Contact and Privacy pages, at the bottom of the panel */}
       <footer className="side-foot">
         <a href="/about">About</a>
         <a href="/contact">Contact</a>
         <a href="/privacy">Privacy</a>
+        <AdSlot placement="side_link" />
         <a href="/about?lang=ar" lang="ar">
           عربي
         </a>

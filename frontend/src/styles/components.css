@@ -85,3 +85,71 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---------- Ads (admin page → Ads tab) ---------- */
+.ad-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  overflow: hidden; /* a banner wider than the screen is cut, not the page */
+}
+.ad-frame {
+  display: block;
+  max-width: 100%;
+  border: 0;
+}
+.ad-native {
+  width: 100%;
+}
+.ad-link {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.ad-side_panel {
+  padding: 12px 20px 0;
+}
+.ad-article_top,
+.ad-article_bottom,
+.ad-info_bottom {
+  margin: 24px 0;
+}
+/* Beside an article: only when the screen has room for it next to the text */
+.ad-article_side {
+  position: fixed;
+  top: 120px;
+  right: 16px;
+  z-index: 2;
+}
+@media (max-width: 1199px) {
+  .ad-article_side {
+    display: none;
+  }
+}
+.ad-map-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+.ad-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 16px;
+  line-height: 22px;
+  cursor: pointer;
+}

@@ -64,7 +64,7 @@ export async function findRecentForAdmin(status?: EventStatus): Promise<AdminEve
 
   const { rows } = await db.query<AdminEvent>(
     `SELECT e.id, e.title, e.occurred_at, e.status,
-            e.event_type_id, e.description, -- the mobile app's edit form
+            e.event_type_id, -- the mobile app's edit form
             t.name AS type_name, t.color AS type_color,
             e.country_code,
             ST_X(e.geom) AS lng, ST_Y(e.geom) AS lat, -- for "Show on map"
