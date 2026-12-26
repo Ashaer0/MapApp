@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { ALL, countryName } from '../map/filters'
 import { AdBox } from './Ads'
 
-export type View = 'map' | 'events' | 'news' | 'reach' | 'articles' | 'history'
+export type View = 'map' | 'events' | 'news' | 'forces' | 'reach' | 'articles' | 'history'
 
 interface Props {
   view: View
@@ -35,6 +35,13 @@ const ICONS: Record<View, ReactNode> = {
       <path d="M8 8h5M8 12h5M8 16h3" />
     </>
   ),
+  forces: (
+    <>
+      <rect x="3" y="7" width="18" height="11" rx="1" />
+      <path d="M3 7l18 11M21 7L3 18" />
+      <path d="M10 3.5h4" />
+    </>
+  ),
   reach: (
     <>
       <circle cx="12" cy="12" r="7" />
@@ -58,7 +65,7 @@ const ICONS: Record<View, ReactNode> = {
   ),
 }
 
-const LABELS: Record<View, string> = { map: 'Map', events: 'Events', news: 'News', reach: 'Weapon reach', articles: 'Articles', history: 'History' }
+const LABELS: Record<View, string> = { map: 'Map', events: 'Events', news: 'News', forces: 'Forces', reach: 'Weapon reach', articles: 'Articles', history: 'History' }
 // Tabs switched off for now. To show one again, remove it from this list.
 // Weapon reach: back about a week after the site is published.
 const HIDDEN_VIEWS: View[] = ['reach']

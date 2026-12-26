@@ -15,6 +15,7 @@ import { articlesRoutes } from './articles.routes';
 import { historyRoutes } from './history.routes';
 import { imagesRoutes } from './images.routes';
 import { adsRoutes } from './ads.routes';
+import { orbatRoutes } from './orbat.routes';
 
 export const routes = Router();
 
@@ -42,3 +43,4 @@ routes.use('/articles', articlesRoutes);
 routes.use('/history', historyRoutes);
 routes.use('/images', imagesRoutes); // the pictures of articles, history stories and event cards
 routes.use('/ads', adsRoutes); // ad units and where they show on the site
+routes.use('/orbat', orbatRoutes); // military units (order of battle) of each side

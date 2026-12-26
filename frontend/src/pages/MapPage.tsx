@@ -47,8 +47,11 @@ import HistoryPanel from '../components/HistoryPanel'
 import HistoryStory from '../components/HistoryStory'
 import HistoryTimeline from '../components/HistoryTimeline'
 import { fetchStories, fetchStory } from '../api/history'
+import { fetchUnits } from '../api/orbat'
+import { openUnitPopup, setupOrbatLayers, showUnits } from '../map/orbatLayer'
+import ForcesPanel from '../components/ForcesPanel'
 import { setupHistoryLayers, showHistory } from '../map/historyLayer'
-import type { AlertsResponse, HistoryEvent, HistoryStep, HistorySummary, MapEvent, MapLayer, MapLocation, TimelineDate, Weapon } from '../types'
+import type { AlertsResponse, HistoryEvent, HistoryStep, HistorySummary, MapEvent, MapLayer, MapLocation, OrbatUnit, TimelineDate, Weapon } from '../types'
 
 // The editor is only downloaded when an admin is logged in. Visitors never load it.
 const MapEditor = lazy(() => import('../components/MapEditor'))
@@ -126,6 +129,7 @@ export default function MapPage() {
   const rightRoom = () => (isAdmin ? 410 : 70)
 
   const [weapons, setWeapons] = useState<Weapon[]>([])
+  const [units, setUnits] = useState<OrbatUnit[]>([]) // military units (ORBAT)
 
   // The page open in the side panel: Map, Events, News or Weapon reach
   // ("Weapon reach" shows the weapons and air defence boxes; leaving it clears what they drew)
@@ -196,6 +200,7 @@ export default function MapPage() {
       setupWeaponLayers(map)
       setupDefenceLayers(map) // under the bases, so the site icons stay on top of the coverage
       setupHistoryLayers(map) // the gold borders of history stories, under the frontlines
+      setupOrbatLayers(map) // military units: above the frontlines, under bases and events
       await setupLocationLayers(map) // bases and events last, so they're drawn on top
       setupEventLayers(map) // events above bases
       if (mapRef.current === map) setMap(map)
@@ -215,6 +220,12 @@ export default function MapPage() {
       .catch((err) => console.error('Could not load bases and airports', err))
   }
 
+  function loadUnits() {
+    fetchUnits()
+      .then(setUnits)
+      .catch((err) => console.error('Could not load military units', err))
+  }
+
   async function loadEvents() {
     try {
       setEvents(await fetchEvents())
@@ -231,6 +242,7 @@ export default function MapPage() {
     fetchWeapons()
       .then(setWeapons)
       .catch((err) => console.error('Could not load weapons', err))
+    loadUnits()
     fetchStories()
       .then(setStories)
       .catch((err) => console.error('Could not load history stories', err))
@@ -384,6 +396,15 @@ export default function MapPage() {
       }))
     showShapes(map, shown)
   }, [map, shownLayers, editingName, visible, country, hiddenSides, hiddenLayers, historyMode])
+
+  // Military units: right country, side switched on, the "Military units" switch on.
+  // Not on a past date: the units have no history yet, so they would be in today's places.
+  const shownUnits = units.filter((u) => inCountry(u.country_code, country) && !hiddenSides.includes(u.side_id))
+  useEffect(() => {
+    if (!map) return
+    showUnits(map, historyMode || timelineDate || !visible.units ? [] : shownUnits, units)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, units, country, hiddenSides, visible.units, historyMode, timelineDate])
 
   // Siren alerts: only in the "All" and Israel tabs, only the switched-on types
   useEffect(() => {
@@ -660,6 +681,14 @@ export default function MapPage() {
   }
 
   // Events page: fly to the event that was clicked
+  // A unit picked in the Forces panel: fly there and open its popup
+  function showUnit(u: OrbatUnit) {
+    if (!map || u.lng === null || u.lat === null) return
+    if (!visible.units) setVisible((v) => ({ ...v, units: true }))
+    map.flyTo({ center: [u.lng, u.lat], zoom: Math.max(map.getZoom(), 9) })
+    map.once('moveend', () => openUnitPopup(map, u, units))
+  }
+
   function showEvent(e: MapEvent) {
     map?.flyTo({ center: [e.lng, e.lat], zoom: Math.max(map.getZoom(), 9) })
   }
@@ -676,6 +705,16 @@ export default function MapPage() {
     setHiddenLayers((hidden) => (hidden.includes(name) ? hidden.filter((n) => n !== name) : [...hidden, name]))
   }
 
+  // The key's sides: those with frontlines here, plus those that only have units here (so they can be hidden too)
+  const legendSides = sidesInCountry(shownLayers, country)
+  if (country !== ALL) {
+    for (const u of units) {
+      if (u.country_code === country && !legendSides.some((s) => s.id === u.side_id)) {
+        legendSides.push({ id: u.side_id, name: u.side_name, color: u.side_color, layers: [] })
+      }
+    }
+  }
+
   const countries = findCountries(locations, events, layers)
   // A country from a link (an article about a country with nothing on the map yet) must be in the picker too,
   // or the picker would show "All countries" while the map is filtered on it
@@ -686,6 +725,7 @@ export default function MapPage() {
   const addOne = (category: Category) => (typeCounts[category] = (typeCounts[category] ?? 0) + 1)
   for (const l of locations) if (inCountry(l.country_code, country)) addOne(l.type_code as Category)
   for (const e of events) if (inCountry(e.country_code, country)) addOne(e.icon === 'fire' ? 'sea_fires' : 'events')
+  for (const u of units) if (u.lng !== null && inCountry(u.country_code, country)) addOne('units')
   // Fighting / explosion icons drawn inside the country's frontline layers
   for (const l of layers) {
     if (!inCountry(l.country_code, country)) continue
@@ -751,6 +791,8 @@ export default function MapPage() {
       .filter((e) => inCountry(e.country_code, country))
       .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
     page = <EventsFeed events={shown} onPick={showEvent} />
+  } else if (view === 'forces') {
+    page = <ForcesPanel units={units.filter((u) => inCountry(u.country_code, country))} allCountries={country === ALL} onPick={showUnit} />
   } else if (view === 'news') {
     page = (
       <NewsPanel title={newsTitle} emptyText={newsEmpty} news={news} error={newsError} loaded={newsLoaded} lang={newsLang} onLang={setNewsLang} />
@@ -830,7 +872,7 @@ export default function MapPage() {
           ))}
 
         {!historyMode && <MapLegend
-          sides={sidesInCountry(shownLayers, country)}
+          sides={legendSides}
           allCountries={country === ALL}
           hiddenSides={hiddenSides}
           onToggleSide={toggleSide}
