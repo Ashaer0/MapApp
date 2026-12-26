@@ -53,6 +53,7 @@ import type { AlertsResponse, HistoryEvent, HistoryStep, HistorySummary, MapEven
 // The editor is only downloaded when an admin is logged in. Visitors never load it.
 const MapEditor = lazy(() => import('../components/MapEditor'))
 const MapItemEditor = lazy(() => import('../components/MapItemEditor'))
+const MapTools = lazy(() => import('../components/MapTools'))
 maplibregl.setWorkerUrl(workerUrl)
 const EVENTS_REFRESH_MS = 60_000
 const ALERTS_REFRESH_MS = 10_000 // siren alerts change fast
@@ -867,6 +868,7 @@ export default function MapPage() {
         {isAdmin && map && (
           <div className="map-side map-side-right with-editor">
             <Suspense fallback={null}>
+              <MapTools map={map} />
               <MapItemEditor
                 map={map}
                 locations={locations}
@@ -886,7 +888,16 @@ export default function MapPage() {
                 onSaved={(kind) => (kind === 'location' ? loadLocations() : loadEvents())}
               />
               {/* One editor at a time: the frontline editor waits while bases & events are being edited */}
-              {!itemEditorOn && <MapEditor map={map} country={country} onEditingChange={setEditingName} onSaved={loadLayers} />}
+              {!itemEditorOn && (
+                <MapEditor
+                  map={map}
+                  country={country}
+                  onEditingChange={setEditingName}
+                  onSaved={loadLayers}
+                  bases={locations.map((l) => [l.lng, l.lat])}
+                  events={events.map((e) => [e.lng, e.lat])}
+                />
+              )}
             </Suspense>
           </div>
         )}

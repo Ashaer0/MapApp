@@ -11,6 +11,7 @@ import './styles/articles.css' // after info.css: the article page reuses the Ab
 import './styles/history.css'
 import './styles/admin.css'
 import './styles/ads.css'
+import './styles/gis.css'
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

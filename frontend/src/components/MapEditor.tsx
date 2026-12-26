@@ -4,11 +4,12 @@ import type { GeoJSONStoreFeatures, TerraDraw } from 'terra-draw'
 import { fetchAllLayers, saveLayer, setLayerHidden } from '../api/admin'
 import { fetchSides } from '../api/sides'
 import { getErrorMessage, isUnauthorized } from '../api/client'
-import { cancelDrawing, createDraw, finishDrawing, fromDraw, toDrawFeatures } from '../map/drawTools'
+import { AREA_TOOL_MODES, HELPER_MODES, cancelDrawing, createDraw, finishDrawing, fromDraw, toDrawFeatures } from '../map/drawTools'
 import { DEFAULT_COLOR, enableShapePopups } from '../map/shapesLayer'
 import { ALL, countryName } from '../map/filters'
 import SidePicker from './SidePicker'
 import IconPicker from './IconPicker'
+import GisTools from './GisTools'
 import type { MapLayer, Side } from '../types'
 
 interface Props {
@@ -16,14 +17,20 @@ interface Props {
   country: string // the country tab that is open ("YE"), or ALL
   onEditingChange: (layerName: string | null) => void // tells the map which layer to hide while editing
   onSaved: () => Promise<void> // reloads the public map's layers after a save / hide / show
+  bases: [number, number][] // [lng, lat] of the bases and events, for the GIS tools ("count inside")
+  events: [number, number][]
 }
 
-type Tool = 'select' | 'area' | 'line' | 'arrow' | 'fighting' | 'explosion' | 'text'
+// 'gis' = a GIS tool (pick, box select, measure, split) is using the map
+type Tool = 'select' | 'area' | 'rect' | 'circle' | 'freehand' | 'line' | 'arrow' | 'fighting' | 'explosion' | 'text' | 'gis'
 
 // Each tool uses one Terra Draw mode. The hint explains how to use it.
 const TOOLS: { tool: Tool; label: string; mode: string; hint: string }[] = [
   { tool: 'select', label: 'Select', mode: 'select', hint: 'Click a shape to change it.' },
   { tool: 'area', label: 'Area', mode: 'polygon', hint: 'Click to add corners. Double-click (or Enter) to finish. Esc cancels.' },
+  { tool: 'rect', label: 'Rectangle', mode: 'rectangle', hint: 'Click one corner, then the opposite corner.' },
+  { tool: 'circle', label: 'Circle', mode: 'circle', hint: 'Click the center, move out, click again for the size.' },
+  { tool: 'freehand', label: 'Freehand', mode: 'freehand', hint: 'Click, draw the outline by moving the mouse, click again to finish.' },
   { tool: 'line', label: 'Line', mode: 'linestring', hint: 'Click to add points. Double-click (or Enter) to finish. Esc cancels.' },
   { tool: 'arrow', label: 'Arrow', mode: 'linestring', hint: 'Like a line: double-click (or Enter) to finish. The arrowhead goes at the last point.' },
   { tool: 'fighting', label: 'Fighting', mode: 'point', hint: 'Click where the fighting is.' },
@@ -33,7 +40,7 @@ const TOOLS: { tool: Tool; label: string; mode: string; hint: string }[] = [
 
 // How a new shape looks, depending on the tool that drew it. color = the side's color.
 function defaultProps(tool: Tool, color: string) {
-  if (tool === 'area') return { fill: color, stroke: color, 'fill-opacity': 0.35, 'stroke-width': 1.5 }
+  if (tool === 'area' || tool === 'rect' || tool === 'circle' || tool === 'freehand') return { fill: color, stroke: color, 'fill-opacity': 0.35, 'stroke-width': 1.5 }
   if (tool === 'line') return { stroke: color, 'stroke-width': 3, arrow: false }
   if (tool === 'arrow') return { stroke: color, 'stroke-width': 4, arrow: true }
   return { icon: tool } // fighting / explosion / text
@@ -49,7 +56,7 @@ function todayText(): string {
 }
 
 // The admin's editing panel on the map. Only shown when an admin is logged in.
-export default function MapEditor({ map, country: tabCountry, onEditingChange, onSaved }: Props) {
+export default function MapEditor({ map, country: tabCountry, onEditingChange, onSaved, bases, events }: Props) {
   const drawRef = useRef<TerraDraw | null>(null)
   const toolRef = useRef<Tool>('select') // the 'finish' event needs the current tool
   const colorRef = useRef(DEFAULT_COLOR) // the side's color, for new shapes (the 'finish' event needs it too)
@@ -121,6 +128,18 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     drawRef.current?.setMode(TOOLS.find((t) => t.tool === next)!.mode)
   }
 
+  // A GIS tool takes the map (its own mode), or gives it back (null → Select)
+  function gisMode(mode: string | null) {
+    if (mode === null) {
+      if (toolRef.current === 'gis') chooseTool('select')
+      return
+    }
+    toolRef.current = 'gis'
+    setTool('gis')
+    setSelected(null)
+    drawRef.current?.setMode(mode)
+  }
+
   // Open a layer in the editor: an existing one (its Edit button), or a new one (the New layer form)
   function startEditing(name: string, layerSide: Side | undefined) {
     if (!name || !layerSide) return
@@ -140,8 +159,18 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
 
     // A shape was drawn or changed
     draw.on('finish', (id, context) => {
+      const mode = draw.getSnapshotFeature(id)?.properties.mode as string | undefined
+      if (mode && HELPER_MODES.includes(mode)) return // a GIS helper shape: the GIS tools handle it and remove it
       setChanged(true)
       if (context.action !== 'draw') return
+      // Rectangle / circle / freehand: becomes a normal area (only areas, lines and pins are saved and editable)
+      if (mode && AREA_TOOL_MODES.includes(mode)) {
+        const shape = draw.getSnapshotFeature(id)!
+        draw.removeFeatures([id])
+        const [area] = toDrawFeatures([{ type: 'Feature', geometry: shape.geometry, properties: {} }], () => draw.getFeatureId())
+        if (!draw.addFeatures([area])[0].valid) return
+        id = area.id!
+      }
       // New shape: give it its look, then select it so the admin can name it
       draw.updateFeatureProperties(id, defaultProps(toolRef.current, colorRef.current))
       chooseTool('select')
@@ -384,7 +413,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
         </button>
       </div>
 
-      <p className="editor-note">{selected ? SELECTED_HINT : TOOLS.find((t) => t.tool === tool)!.hint}</p>
+      <p className="editor-note">{selected ? SELECTED_HINT : (TOOLS.find((t) => t.tool === tool)?.hint ?? 'Using a GIS tool (below).')}</p>
       {message && <p className="editor-note">{message}</p>}
 
       {/* While an area / line is being drawn */}
@@ -486,6 +515,25 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
           <button className="btn btn-small btn-danger" onClick={deleteSelected}>
             Delete shape
           </button>
+        </div>
+      )}
+
+      {/* GIS tools (QGIS-like): pick, measure, edit, analyse, import / export */}
+      {drawRef.current && (
+        <div className="editor-section">
+          <div className="editor-field-name">GIS tools</div>
+          <GisTools
+            map={map}
+            draw={drawRef.current}
+            layerName={editing}
+            color={colorRef.current}
+            selectedId={selected?.id ?? null}
+            bases={bases}
+            events={events}
+            onHelperMode={gisMode}
+            onChanged={() => setChanged(true)}
+            onKeep={(features) => keptRef.current.push(...features)}
+          />
         </div>
       )}
 
