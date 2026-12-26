@@ -27,8 +27,9 @@ export async function login(username: string, password: string) {
 // Reads a token and returns the admin's id. Throws 401 if the token is fake or expired.
 export function verifyToken(token: string): number {
   try {
-    const payload = jwt.verify(token, getSecret()) as { adminId: number };
-    return payload.adminId;
+    const payload = jwt.verify(token, getSecret()) as { adminId?: unknown };
+    if (!Number.isInteger(payload.adminId)) throw new Error('not an admin token');
+    return payload.adminId as number;
   } catch {
     throw AppError.unauthorized('Please log in again');
   }

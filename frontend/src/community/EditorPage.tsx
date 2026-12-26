@@ -1,0 +1,515 @@
+import { useEffect, useRef, useState } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import type { GeoJSONStoreFeatures, TerraDraw } from 'terra-draw'
+import type { Feature } from 'geojson'
+import { AREA_TOOL_MODES, cancelDrawing, createDraw, finishDrawing, fromDraw, toDrawFeatures } from '../map/drawTools'
+import { TACTICAL_TYPES } from '../map/tactical'
+import { ECHELONS } from '../map/milsymbols'
+import { createMap, errorText, fetchMyMap, isLoggedOut, logout, mapLink, updateMap, type Basemap, type MapInput, type Visibility } from './api'
+import { navigate, onLink } from './router'
+import { fitToShapes, styleFor } from './mapStyles'
+
+maplibregl.setWorkerUrl(workerUrl)
+
+type Tool = 'select' | 'area' | 'rect' | 'circle' | 'freehand' | 'line' | 'arrow' | 'text' | 'fighting' | 'explosion'
+
+const TOOLS: { tool: Tool; label: string; icon: string; mode: string; hint: string }[] = [
+  { tool: 'select', label: 'Select', icon: '↖', mode: 'select', hint: 'Click a shape to change it. Drag its white corners to reshape it.' },
+  { tool: 'area', label: 'Area', icon: '⬠', mode: 'polygon', hint: 'Click to add corners. Double-click (or Enter) to finish. Esc cancels.' },
+  { tool: 'rect', label: 'Box', icon: '▭', mode: 'rectangle', hint: 'Click one corner, then the opposite corner.' },
+  { tool: 'circle', label: 'Circle', icon: '◯', mode: 'circle', hint: 'Click the center, move out, click again.' },
+  { tool: 'freehand', label: 'Freehand', icon: '✎', mode: 'freehand', hint: 'Click, draw by moving the mouse, click again to finish.' },
+  { tool: 'line', label: 'Line', icon: '╱', mode: 'linestring', hint: 'Click to add points. Double-click (or Enter) to finish.' },
+  { tool: 'arrow', label: 'Arrow', icon: '➜', mode: 'linestring', hint: 'Like a line; the arrowhead goes at the last point.' },
+  { tool: 'text', label: 'Label', icon: 'T', mode: 'point', hint: 'Click where the text goes, then type it in the panel.' },
+  { tool: 'fighting', label: 'Fighting', icon: '✸', mode: 'point', hint: 'Click where the fighting is.' },
+  { tool: 'explosion', label: 'Blast', icon: '✹', mode: 'point', hint: 'Click where the explosion was.' },
+]
+
+const COLORS = ['#e5484d', '#f76b15', '#ffc53d', '#30a46c', '#12a594', '#3e63dd', '#8e4ec6', '#d6409f', '#1c2024', '#ffffff']
+
+function defaultProps(tool: Tool, color: string) {
+  if (tool === 'area' || tool === 'rect' || tool === 'circle' || tool === 'freehand') return { fill: color, stroke: color, 'fill-opacity': 0.35, 'stroke-width': 1.5 }
+  if (tool === 'line') return { stroke: color, 'stroke-width': 3, arrow: false }
+  if (tool === 'arrow') return { stroke: color, 'stroke-width': 4, arrow: true }
+  return { icon: tool }
+}
+
+const VISIBILITY: { value: Visibility; label: string; hint: string }[] = [
+  { value: 'draft', label: 'Draft', hint: 'Only you can see it.' },
+  { value: 'unlisted', label: 'Link only', hint: 'Anyone with the link can see it. Not in the gallery.' },
+  { value: 'public', label: 'Public', hint: 'In the community gallery and on your profile.' },
+]
+
+// The map maker's editor: /community/studio/new or /community/studio/12
+export default function EditorPage({ id: startId }: { id: number | null }) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<maplibregl.Map | null>(null)
+  const drawRef = useRef<TerraDraw | null>(null)
+  const toolRef = useRef<Tool>('select')
+  const colorRef = useRef(COLORS[0])
+  const keptRef = useRef<Feature[]>([]) // shapes the editor can't edit (e.g. areas with holes): saved unchanged
+
+  const [mapId, setMapId] = useState<number | null>(startId)
+  const [slug, setSlug] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(startId === null)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [visibility, setVisibility] = useState<Visibility>('draft')
+  const [savedVisibility, setSavedVisibility] = useState<Visibility>('draft')
+  const [basemap, setBasemap] = useState<Basemap>('satellite')
+  const [hiddenByAdmin, setHiddenByAdmin] = useState(false)
+  const [tool, setTool] = useState<Tool>('select')
+  const [color, setColor] = useState(COLORS[0])
+  const [selected, setSelected] = useState<{ id: string | number; props: Record<string, any> } | null>(null) // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [drawing, setDrawing] = useState(false)
+  const [history, setHistory] = useState({ undo: false, redo: false })
+  const [changed, setChanged] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(true)
+
+  // Warn before closing the tab with unsaved changes
+  useEffect(() => {
+    if (!changed) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
+
+  // ---------- The drawing tool ----------
+
+  function chooseTool(next: Tool) {
+    toolRef.current = next
+    setTool(next)
+    setSelected(null)
+    drawRef.current?.setMode(TOOLS.find((t) => t.tool === next)!.mode)
+  }
+
+  // Starts Terra Draw on the map with these shapes (again after the map style changed: it removes everything)
+  function startDraw(map: maplibregl.Map, features: Feature[]) {
+    const draw = createDraw(map)
+    draw.start()
+    const store = toDrawFeatures(features, () => draw.getFeatureId())
+    const results = draw.addFeatures(store)
+    keptRef.current = [...keptRef.current, ...fromDraw(store.filter((_, i) => !results[i].valid))]
+    draw.clearUndoRedoHistory()
+
+    draw.on('finish', (id, context) => {
+      setChanged(true)
+      if (context.action !== 'draw') return
+      const mode = draw.getSnapshotFeature(id)?.properties.mode as string | undefined
+      if (mode && AREA_TOOL_MODES.includes(mode)) {
+        // Box / circle / freehand become a normal area
+        const shape = draw.getSnapshotFeature(id)!
+        draw.removeFeatures([id])
+        const [area] = toDrawFeatures([{ type: 'Feature', geometry: shape.geometry, properties: {} } as Feature], () => draw.getFeatureId())
+        if (!draw.addFeatures([area])[0].valid) return
+        id = area.id!
+      }
+      draw.updateFeatureProperties(id, defaultProps(toolRef.current, colorRef.current))
+      chooseTool('select')
+      draw.selectFeature(id)
+    })
+    draw.on('select', (id) => setSelected({ id, props: { ...draw.getSnapshotFeature(id)?.properties } }))
+    draw.on('deselect', () => setSelected(null))
+    draw.on('change', () => setDrawing(draw.getModeState() === 'drawing'))
+    draw.on('history', () => {
+      setHistory({ undo: draw.canUndo(), redo: draw.canRedo() })
+      setChanged(true)
+      setSelected((cur) => {
+        const f = cur && draw.getSnapshotFeature(cur.id)
+        return f ? { id: cur.id, props: { ...f.properties } } : null
+      })
+    })
+    drawRef.current = draw
+    chooseTool(toolRef.current === 'select' ? 'select' : toolRef.current)
+  }
+
+  function currentFeatures(): Feature[] {
+    return [...(drawRef.current ? fromDraw(drawRef.current.getSnapshot() as GeoJSONStoreFeatures[]) : []), ...keptRef.current]
+  }
+
+  // The map: created once the map's data is in (or at once for a new map)
+  useEffect(() => {
+    if (!boxRef.current) return
+    let alive = true
+    const map = new maplibregl.Map({ container: boxRef.current, style: styleFor('satellite'), center: [35, 32], zoom: 3, attributionControl: { compact: true } })
+    map.addControl(new maplibregl.NavigationControl(), 'top-right')
+    map.doubleClickZoom.disable() // double-click finishes a shape
+    map.on('dblclick', () => {
+      if (drawRef.current?.getModeState() === 'drawing') finishDrawing(map)
+    })
+    mapRef.current = map
+
+    const ready = new Promise<void>((resolve) => map.once('load', () => resolve()))
+
+    async function load() {
+      if (startId === null) {
+        await ready
+        if (alive) startDraw(map, [])
+        return
+      }
+      try {
+        const m = await fetchMyMap(startId)
+        if (!alive) return
+        setTitle(m.title)
+        setDescription(m.description ?? '')
+        setVisibility(m.visibility)
+        setSavedVisibility(m.visibility)
+        setSlug(m.slug)
+        setHiddenByAdmin(m.hidden_by_admin)
+        setBasemap(m.basemap)
+        if (m.basemap !== 'satellite') map.setStyle(styleFor(m.basemap), { diff: false })
+        await ready
+        if (m.basemap !== 'satellite') await new Promise((r) => (map.isStyleLoaded() ? r(null) : map.once('style.load', () => r(null))))
+        if (!alive) return
+        if (m.center_lng !== null && m.center_lat !== null && m.zoom !== null) map.jumpTo({ center: [m.center_lng, m.center_lat], zoom: m.zoom })
+        else fitToShapes(map, m.geojson)
+        startDraw(map, m.geojson.features)
+        setLoaded(true)
+      } catch (err) {
+        if (isLoggedOut(err)) {
+          logout()
+          navigate(`/community/login?next=/community/studio/${startId}`, true)
+        } else setError(errorText(err))
+      }
+    }
+    load()
+    return () => {
+      alive = false
+      drawRef.current?.stop()
+      drawRef.current = null
+      map.remove()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startId])
+
+  // Satellite ↔ streets: a new style removes Terra Draw's layers, so restart it with the same shapes
+  function changeBasemap(next: Basemap) {
+    const map = mapRef.current
+    if (!map || next === basemap) return
+    const features = currentFeatures()
+    keptRef.current = []
+    drawRef.current?.stop()
+    drawRef.current = null
+    setSelected(null)
+    setBasemap(next)
+    setChanged(true)
+    map.once('style.load', () => startDraw(map, features))
+    map.setStyle(styleFor(next), { diff: false }) // a full load, so 'style.load' always fires
+  }
+
+  // ---------- The selected shape ----------
+
+  function updateSelected(changes: Record<string, string | number | boolean>) {
+    if (!selected || !drawRef.current) return
+    drawRef.current.updateFeatureProperties(selected.id, changes)
+    setSelected({ ...selected, props: { ...selected.props, ...changes } })
+    setChanged(true)
+  }
+
+  function deleteSelected() {
+    if (!selected || !drawRef.current) return
+    drawRef.current.deselectFeature(selected.id)
+    drawRef.current.removeFeatures([selected.id])
+    setSelected(null)
+    setChanged(true)
+  }
+
+  function pickColor(c: string) {
+    colorRef.current = c
+    setColor(c)
+    if (!selected) return
+    const mode = selected.props.mode
+    if (mode === 'polygon') updateSelected({ fill: c, stroke: c })
+    else if (mode === 'linestring') updateSelected({ stroke: c })
+  }
+
+  // ---------- Save ----------
+
+  async function save() {
+    const map = mapRef.current
+    if (!map) return
+    if (!title.trim()) {
+      setError('Give the map a title first.')
+      setPanelOpen(true)
+      return
+    }
+    const c = map.getCenter()
+    const input: MapInput = {
+      title: title.trim(),
+      description,
+      features: currentFeatures(),
+      center_lng: Math.round(c.lng * 1e5) / 1e5,
+      center_lat: Math.round(c.lat * 1e5) / 1e5,
+      zoom: Math.round(map.getZoom() * 100) / 100,
+      basemap,
+      visibility,
+    }
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const saved = mapId === null ? await createMap(input) : await updateMap(mapId, input)
+      if (mapId === null) {
+        setMapId(saved.id)
+        window.history.replaceState(null, '', `/community/studio/${saved.id}`) // the address of this map, without reloading the editor
+      }
+      setSlug(saved.slug)
+      setSavedVisibility(saved.visibility)
+      setChanged(false)
+      setMessage(saved.visibility === 'draft' ? 'Saved as a draft: only you can see it.' : 'Saved and shared.')
+    } catch (err) {
+      if (isLoggedOut(err)) setError('Your login expired. Log in again in another tab, then click Save again (your drawing is kept).')
+      else setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function leave() {
+    if (changed && !window.confirm('Leave without saving? Your changes will be lost.')) return
+    setChanged(false)
+    navigate('/community/studio')
+  }
+
+  // ---------- Panel ----------
+
+  const p = selected?.props ?? {}
+  const hint = selected ? 'Change the shape below, or drag its corners on the map.' : TOOLS.find((t) => t.tool === tool)!.hint
+  const shared = slug && savedVisibility !== 'draft'
+
+  return (
+    <div className="cm-editor">
+      <div ref={boxRef} className="cm-editor-map" />
+
+      <aside className={panelOpen ? 'cm-editor-panel' : 'cm-editor-panel folded'}>
+        <div className="cm-editor-top">
+          <button type="button" className="cm-link-btn" onClick={leave}>
+            ← My maps
+          </button>
+          <button type="button" className="cm-link-btn" onClick={() => setPanelOpen(!panelOpen)}>
+            {panelOpen ? 'Hide panel' : 'Panel'}
+          </button>
+        </div>
+
+        {panelOpen && (
+          <div className="cm-editor-body">
+            {!loaded && !error && <p className="cm-muted">Loading…</p>}
+
+            <label className="cm-field">
+              Title
+              <input
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value)
+                  setChanged(true)
+                }}
+                maxLength={120}
+                placeholder="e.g. The battle of …, 2026"
+                dir="auto"
+              />
+            </label>
+            <label className="cm-field">
+              Description <span className="cm-muted">(optional)</span>
+              <textarea
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value)
+                  setChanged(true)
+                }}
+                maxLength={5000}
+                rows={2}
+                dir="auto"
+              />
+            </label>
+
+            <div className="cm-section-title">Draw</div>
+            <div className="cm-tools">
+              {TOOLS.map((t) => (
+                <button key={t.tool} type="button" className={tool === t.tool ? 'cm-tool active' : 'cm-tool'} onClick={() => chooseTool(t.tool)} title={t.label}>
+                  <span className="cm-tool-icon" aria-hidden="true">
+                    {t.icon}
+                  </span>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="cm-colors" role="group" aria-label="Color">
+              {COLORS.map((c) => (
+                <button key={c} type="button" className={color === c ? 'cm-color active' : 'cm-color'} style={{ background: c }} onClick={() => pickColor(c)} aria-label={`Color ${c}`} />
+              ))}
+            </div>
+            <p className="cm-hint">{hint}</p>
+            <div className="cm-row">
+              {drawing && (
+                <>
+                  <button type="button" className="cm-btn cm-btn-small" onClick={() => mapRef.current && finishDrawing(mapRef.current)}>
+                    Finish
+                  </button>
+                  <button type="button" className="cm-btn cm-btn-small" onClick={() => mapRef.current && cancelDrawing(mapRef.current)}>
+                    Cancel
+                  </button>
+                </>
+              )}
+              <button type="button" className="cm-btn cm-btn-small" disabled={!history.undo} onClick={() => drawRef.current?.undo()} title="Ctrl+Z">
+                ↶ Undo
+              </button>
+              <button type="button" className="cm-btn cm-btn-small" disabled={!history.redo} onClick={() => drawRef.current?.redo()} title="Ctrl+Y">
+                ↷ Redo
+              </button>
+            </div>
+
+            {selected && (
+              <div className="cm-selected">
+                <div className="cm-section-title">
+                  {p.mode === 'polygon' ? 'Area' : p.mode === 'linestring' ? 'Line' : p.icon === 'text' ? 'Label' : 'Marker'}
+                </div>
+                <label className="cm-field">
+                  {p.icon === 'text' ? 'Text' : 'Name'}
+                  <input value={p.name ?? ''} onChange={(e) => updateSelected({ name: e.target.value })} maxLength={200} dir="auto" autoFocus={p.icon === 'text'} />
+                </label>
+                <label className="cm-field">
+                  Description <span className="cm-muted">(shown when clicked)</span>
+                  <textarea value={p.description ?? ''} onChange={(e) => updateSelected({ description: e.target.value })} maxLength={2000} rows={2} dir="auto" />
+                </label>
+                {p.mode === 'polygon' && (
+                  <>
+                    <label className="cm-field">
+                      Fill: {Math.round((p['fill-opacity'] ?? 0.35) * 100)}%
+                      <input type="range" min={0} max={1} step={0.05} value={p['fill-opacity'] ?? 0.35} onChange={(e) => updateSelected({ 'fill-opacity': Number(e.target.value) })} />
+                    </label>
+                    <label className="cm-field">
+                      Border: {p['stroke-width'] ?? 1.5} px
+                      <input type="range" min={0} max={8} step={0.5} value={p['stroke-width'] ?? 1.5} onChange={(e) => updateSelected({ 'stroke-width': Number(e.target.value) })} />
+                    </label>
+                  </>
+                )}
+                {p.mode === 'linestring' && (
+                  <>
+                    <label className="cm-field">
+                      Line type
+                      <select
+                        value={p.tactical || (p.arrow ? 'arrow' : '')}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (v === 'arrow') updateSelected({ tactical: '', arrow: true })
+                          else if (v === '') updateSelected({ tactical: '', arrow: false })
+                          else updateSelected({ tactical: v, arrow: false, ...(v === 'axis' && !p['axis-width'] ? { 'axis-width': 3 } : {}) })
+                        }}
+                      >
+                        <option value="">Line</option>
+                        <option value="arrow">Arrow</option>
+                        {TACTICAL_TYPES.filter((t) => t.value).map((t) => (
+                          <option key={t.value} value={t.value}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {p.tactical === 'axis' ? (
+                      <label className="cm-field">
+                        Arrow width: {p['axis-width'] ?? 3} km
+                        <input type="range" min={0.5} max={50} step={0.5} value={p['axis-width'] ?? 3} onChange={(e) => updateSelected({ 'axis-width': Number(e.target.value) })} />
+                      </label>
+                    ) : (
+                      <label className="cm-field">
+                        Width: {p['stroke-width'] ?? 3} px
+                        <input type="range" min={0.5} max={12} step={0.5} value={p['stroke-width'] ?? 3} onChange={(e) => updateSelected({ 'stroke-width': Number(e.target.value) })} />
+                      </label>
+                    )}
+                    {p.tactical === 'boundary' && (
+                      <label className="cm-field">
+                        Between units of size
+                        <select value={p.echelon ?? ''} onChange={(e) => updateSelected({ echelon: e.target.value })}>
+                          <option value="">No mark</option>
+                          {ECHELONS.filter((x) => x.value !== 'none').map((x) => (
+                            <option key={x.value} value={x.value}>
+                              {x.label} ({x.mark})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </>
+                )}
+                {p.mode === 'point' && (
+                  <label className="cm-field">
+                    Kind
+                    <select value={p.icon ?? 'text'} onChange={(e) => updateSelected({ icon: e.target.value })}>
+                      <option value="text">Label (text only)</option>
+                      <option value="fighting">Fighting</option>
+                      <option value="explosion">Explosion</option>
+                    </select>
+                  </label>
+                )}
+                <button type="button" className="cm-btn cm-btn-small cm-btn-danger" onClick={deleteSelected}>
+                  Delete this shape
+                </button>
+              </div>
+            )}
+
+            <div className="cm-section-title">Map</div>
+            <div className="cm-segment" role="group" aria-label="Background">
+              {(['satellite', 'streets'] as const).map((b) => (
+                <button key={b} type="button" className={basemap === b ? 'active' : ''} onClick={() => changeBasemap(b)}>
+                  {b === 'satellite' ? 'Satellite' : 'Streets'}
+                </button>
+              ))}
+            </div>
+
+            <div className="cm-section-title">Who can see it</div>
+            <div className="cm-visibility">
+              {VISIBILITY.map((v) => (
+                <label key={v.value} className={visibility === v.value ? 'active' : ''}>
+                  <input
+                    type="radio"
+                    name="visibility"
+                    checked={visibility === v.value}
+                    onChange={() => {
+                      setVisibility(v.value)
+                      setChanged(true)
+                    }}
+                  />
+                  <span>
+                    <strong>{v.label}</strong>
+                    <span className="cm-muted"> — {v.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p className="cm-hint">The map opens where you are looking now when you save.</p>
+
+            {hiddenByAdmin && <p className="cm-error">An admin took this map down: only you can see it.</p>}
+            {error && <p className="cm-error">{error}</p>}
+            {message && <p className="cm-success">{message}</p>}
+
+            <button type="button" className="cm-btn cm-btn-primary cm-wide" onClick={save} disabled={busy || !loaded}>
+              {busy ? 'Saving…' : changed || mapId === null ? 'Save' : 'Saved ✓'}
+            </button>
+
+            {shared && (
+              <div className="cm-share">
+                <div className="cm-section-title">Link to share</div>
+                <div className="cm-row">
+                  <input readOnly value={mapLink(slug)} onFocus={(e) => e.target.select()} />
+                  <button type="button" className="cm-btn cm-btn-small" onClick={() => navigator.clipboard.writeText(mapLink(slug)).then(() => setCopied(true))}>
+                    {copied ? 'Copied ✓' : 'Copy'}
+                  </button>
+                </div>
+                <a href={`/m/${slug}`} onClick={onLink} className="cm-small">
+                  Open the shared map →
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+      </aside>
+    </div>
+  )
+}

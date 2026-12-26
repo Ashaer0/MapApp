@@ -11,8 +11,9 @@ import ArticlesAdmin from '../components/ArticlesAdmin'
 import HistoryAdmin from '../components/HistoryAdmin'
 import AdsAdmin from '../components/AdsAdmin'
 import OrbatAdmin from '../components/OrbatAdmin'
+import CommunityAdmin from '../components/CommunityAdmin'
 
-type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles' | 'history' | 'orbat' | 'ads'
+type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles' | 'history' | 'orbat' | 'community' | 'ads'
 
 // The admin page: shows the login form, or the admin tools once logged in.
 export default function AdminPage() {
@@ -77,6 +78,9 @@ export default function AdminPage() {
           <button className={tab === 'orbat' ? 'tab active' : 'tab'} onClick={() => setTab('orbat')}>
             Forces
           </button>
+          <button className={tab === 'community' ? 'tab active' : 'tab'} onClick={() => setTab('community')}>
+            Community
+          </button>
           <button className={tab === 'ads' ? 'tab active' : 'tab'} onClick={() => setTab('ads')}>
             Ads
           </button>
@@ -100,6 +104,7 @@ export default function AdminPage() {
         {tab === 'articles' && <ArticlesAdmin onLoggedOut={handleLogout} />}
         {tab === 'history' && <HistoryAdmin onLoggedOut={handleLogout} />}
         {tab === 'orbat' && <OrbatAdmin onLoggedOut={handleLogout} />}
+        {tab === 'community' && <CommunityAdmin onLoggedOut={handleLogout} />}
         {tab === 'ads' && <AdsAdmin onLoggedOut={handleLogout} />}
       </main>
     </div>
