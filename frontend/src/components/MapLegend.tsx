@@ -34,6 +34,7 @@ const TYPES: { category: Category; label: string; icon?: string }[] = [
   { category: 'air_defence', label: 'Air defence', icon: airDefenceIcon },
   { category: 'radar', label: 'Radars', icon: radarIcon },
   { category: 'missile_base', label: 'Missile bases', icon: missileBaseIcon },
+  { category: 'units', label: 'Military units' },
   { category: 'events', label: 'Strikes' },
   { category: 'sea_fires', label: 'Sea fires (satellite)' },
   { category: 'fighting', label: 'Fighting', icon: fightingIcon },
@@ -44,6 +45,13 @@ const TYPES: { category: Category; label: string; icon?: string }[] = [
 // sea fires are the glowing red dot.
 function LegendMark({ category }: { category: Category }) {
   if (category === 'sea_fires') return <span className="map-key-dot fire" aria-hidden="true" />
+  if (category === 'units')
+    return (
+      <svg className="map-key-pin" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="6" width="18" height="12" fill="none" stroke="currentColor" strokeWidth="2" />
+        <path d="M3 6l18 12M21 6L3 18" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    )
   return (
     <svg className="map-key-pin" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" />

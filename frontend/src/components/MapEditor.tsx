@@ -10,6 +10,8 @@ import { ALL, countryName } from '../map/filters'
 import SidePicker from './SidePicker'
 import IconPicker from './IconPicker'
 import GisTools from './GisTools'
+import { TACTICAL_TYPES } from '../map/tactical'
+import { ECHELONS } from '../map/milsymbols'
 import type { MapLayer, Side } from '../types'
 
 interface Props {
@@ -480,7 +482,60 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
             </label>
           )}
 
+          {/* Military drawings (tactical graphics): what this line stands for */}
           {p.mode === 'linestring' && (
+            <label>
+              Line type
+              <select
+                value={p.tactical ?? ''}
+                onChange={(e) =>
+                  updateSelected(
+                    e.target.value === ''
+                      ? { tactical: '' }
+                      : { tactical: e.target.value, arrow: false, ...(e.target.value === 'axis' && !p['axis-width'] ? { 'axis-width': 3 } : {}) },
+                  )
+                }
+              >
+                {TACTICAL_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {p.mode === 'linestring' && p.tactical === 'axis' && (
+            <label>
+              Arrow width: {p['axis-width'] ?? 3} km
+              <input
+                type="range"
+                min={0.5}
+                max={50}
+                step={0.5}
+                value={p['axis-width'] ?? 3}
+                onChange={(e) => updateSelected({ 'axis-width': Number(e.target.value) })}
+              />
+            </label>
+          )}
+
+          {p.mode === 'linestring' && p.tactical === 'boundary' && (
+            <label>
+              Between units of size
+              <select value={p.echelon ?? ''} onChange={(e) => updateSelected({ echelon: e.target.value })}>
+                <option value="">No mark</option>
+                {ECHELONS.filter((x) => x.value !== 'none').map((x) => (
+                  <option key={x.value} value={x.value}>
+                    {x.label} ({x.mark})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {p.mode === 'linestring' && p.tactical === 'phase' && <p className="editor-note">The name is shown as "PL name" at both ends.</p>}
+
+          {p.mode === 'linestring' && !p.tactical && (
             <label className="editor-check">
               <input type="checkbox" checked={p.arrow === true} onChange={(e) => updateSelected({ arrow: e.target.checked })} />
               Arrowhead at the end

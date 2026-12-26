@@ -12,6 +12,7 @@ import './styles/history.css'
 import './styles/admin.css'
 import './styles/ads.css'
 import './styles/gis.css'
+import './styles/orbat.css'
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

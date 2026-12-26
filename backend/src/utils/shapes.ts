@@ -110,6 +110,10 @@ export interface CleanShapes {
   icons: number; // icons + text labels
 }
 
+// Military drawings a line can be (tactical graphics), and the unit sizes a boundary can show
+const TACTICAL = ['axis', 'phase', 'boundary'];
+const ECHELON_MARKS = ['team', 'squad', 'section', 'platoon', 'company', 'battalion', 'regiment', 'brigade', 'division', 'corps', 'army', 'army_group'];
+
 // Keep only the properties the map uses. Everything else is dropped.
 function cleanProperties(p: Record<string, unknown>, geometry: Geometry) {
   const isLine = geometry.type === 'LineString' || geometry.type === 'MultiLineString';
@@ -126,6 +130,10 @@ function cleanProperties(p: Record<string, unknown>, geometry: Geometry) {
     fill: readColor(p.fill),
     'fill-opacity': readNumber(p['fill-opacity'], 0, 1),
     arrow: isLine && p.arrow === true, // lines only: draw an arrowhead at the end
+    // Lines only: a military drawing (see TACTICAL): axis of advance (a wide arrow), phase line, boundary
+    tactical: isLine && TACTICAL.includes(p.tactical as string) ? (p.tactical as string) : null,
+    echelon: isLine && ECHELON_MARKS.includes(p.echelon as string) ? (p.echelon as string) : null, // a boundary's size mark
+    'axis-width': isLine ? readNumber(p['axis-width'], 0.1, 100) : null, // an axis of advance's width in km
     icon: isPoint ? (fileIconId !== null ? 'file' : ICONS.includes(p.icon as string) ? (p.icon as string) : 'explosion') : null, // points only
   };
 }

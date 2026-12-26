@@ -19,6 +19,7 @@ export type Category =
   | 'air_defence'
   | 'radar'
   | 'missile_base'
+  | 'units' // military units (ORBAT symbols)
 
 export type Visible = Record<Category, boolean>
 
@@ -37,6 +38,7 @@ export const ALL_VISIBLE: Visible = {
   air_defence: true,
   radar: true,
   missile_base: true,
+  units: true,
 }
 
 // Which siren types each switch controls ('other' goes with rockets)
