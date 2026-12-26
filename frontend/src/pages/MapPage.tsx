@@ -5,7 +5,7 @@ import { fetchEvents } from '../api/events'
 import { fetchLocations } from '../api/locations'
 import { fetchLayers, fetchLayersAt, fetchTimelineDates } from '../api/layers'
 import { fetchAlerts } from '../api/alerts'
-import { TOKEN_KEY } from '../api/client'
+import { canEditMap } from '../api/client'
 import { setBaseClickHandler, setupLocationLayers, showLocations } from '../map/locationsLayer'
 import { setupEventLayers, showEvents } from '../map/Eventslayer'
 import { arePopupsEnabled, enableShapePopups, setupShapeLayers, showShapes } from '../map/shapesLayer'
@@ -122,7 +122,7 @@ export default function MapPage() {
   const [itemEditorOn, setItemEditorOn] = useState(false)
   const [hiddenItem, setHiddenItem] = useState<{ location: number | null; event: number | null }>({ location: null, event: null })
   const [closeItemEditor, setCloseItemEditor] = useState(0) // goes up when the ruler or a weapon needs map clicks
-  const isAdmin = localStorage.getItem(TOKEN_KEY) !== null
+  const isAdmin = canEditMap() // editors and admins get the map editor (writers don't)
 
   // Room to leave on the right when zooming to something: the zoom buttons.
   // Admins have the editor there too (410 = its wider column).
