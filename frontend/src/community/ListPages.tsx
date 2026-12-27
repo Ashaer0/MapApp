@@ -97,48 +97,133 @@ export function GalleryPage() {
     setSearch(q.trim())
   }
 
+  function changeSort(next: 'new' | 'popular') {
+    if (next === sort) return
+    setLoading(true)
+    setPage(1)
+    setSort(next)
+  }
+
+  function clearSearch() {
+    setQ('')
+    if (!search) return
+    setLoading(true)
+    setPage(1)
+    setSearch('')
+  }
+
+  // The map makers in this list, the most viewed first (from the maps shown: no extra request)
+  const makers = [...maps.reduce((acc, m) => {
+    const cur = acc.get(m.username) ?? { username: m.username, name: m.display_name || m.username, maps: 0, views: 0 }
+    cur.maps++
+    cur.views += m.views
+    return acc.set(m.username, cur)
+  }, new Map<string, { username: string; name: string; maps: number; views: number }>()).values()]
+    .sort((x, y) => y.views - x.views)
+    .slice(0, 5)
+  const me = loggedInAs()
+
   return (
-    <main className="cm-page">
-      <section className="cm-hero">
-        <h1>Maps by the community</h1>
-        <p className="cm-muted">Frontlines, battles, history and more, drawn by map makers. Make your own and share it with a link.</p>
-      </section>
-      <div className="cm-toolbar">
-        <form onSubmit={submit} className="cm-search">
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search maps or map makers" />
-          <button className="cm-btn">Search</button>
+    <main className="pf gl">
+      <aside className="pf-panel" aria-label="Community maps">
+        <span className="vw-kicker">Community</span>
+        <div>
+          <h1 className="gl-title">Community maps</h1>
+          <p className="pf-bio">Frontlines, battles, history and more, drawn by map makers. Copy one to change it, or make your own and share it with a link.</p>
+        </div>
+
+        <form onSubmit={submit} className="pf-search gl-search" role="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search maps or map makers" aria-label="Search maps or map makers" dir="auto" />
         </form>
-        <div className="cm-tabs">
-          {(['new', 'popular'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              className={sort === s ? 'cm-tab active' : 'cm-tab'}
-              onClick={() => {
-                setLoading(true)
-                setPage(1)
-                setSort(s)
-              }}
-            >
-              {s === 'new' ? 'Newest' : 'Most viewed'}
+
+        <section className="pf-section">
+          <h2 className="cm-section-title">Order</h2>
+          <div className="cm-segment gl-sort" role="group" aria-label="Order">
+            <button type="button" className={sort === 'new' ? 'active' : ''} onClick={() => changeSort('new')}>
+              Newest
             </button>
+            <button type="button" className={sort === 'popular' ? 'active' : ''} onClick={() => changeSort('popular')}>
+              Most viewed
+            </button>
+          </div>
+        </section>
+
+        <a className="gl-make" href={me ? '/community/studio/new' : '/community/register'} onClick={onLink}>
+          <span className="ed-live-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </span>
+          <span>
+            <strong>Make your own map</strong>
+            <span className="cm-muted">Draw it, or start from the W3Map live map: frontlines, bases, events.</span>
+          </span>
+        </a>
+
+        {makers.length > 0 && (
+          <section className="pf-section">
+            <h2 className="cm-section-title">Map makers</h2>
+            <ul className="gl-makers">
+              {makers.map((m) => (
+                <li key={m.username}>
+                  <a href={`/u/${m.username}`} onClick={onLink}>
+                    <span className="vw-avatar" aria-hidden="true">
+                      {m.name[0].toUpperCase()}
+                    </span>
+                    <span className="gl-maker-text">
+                      <strong dir="auto">{m.name}</strong>
+                      <span className="cm-muted">
+                        {m.maps} {m.maps === 1 ? 'map' : 'maps'} · {m.views.toLocaleString('en')} views
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </aside>
+
+      <section className="pf-maps" aria-label="Maps">
+        <div className="pf-toolbar">
+          <h2>{search ? <>Results for “{search}”</> : sort === 'popular' ? 'Most viewed maps' : 'Newest maps'}</h2>
+          {search && (
+            <button type="button" className="cm-btn cm-btn-small" onClick={clearSearch}>
+              Clear search
+            </button>
+          )}
+        </div>
+        {error && <p className="cm-error">{error}</p>}
+        {loading && maps.length === 0 && <p className="cm-muted">Loading…</p>}
+        {!loading && maps.length === 0 && !error && (
+          <div className="pf-empty">
+            <p>
+              <strong>{search ? 'No map matches your search.' : 'No public maps yet.'}</strong>
+            </p>
+            {search ? (
+              <p className="cm-muted">Try other words, or a map maker's name.</p>
+            ) : (
+              <a className="cm-btn cm-btn-primary" href={me ? '/community/studio/new' : '/community/register'} onClick={onLink}>
+                Be the first
+              </a>
+            )}
+          </div>
+        )}
+        <div className="cm-grid pf-grid">
+          {maps.map((m) => (
+            <MapCard key={m.id} m={m} />
           ))}
         </div>
-      </div>
-      {error && <p className="cm-error">{error}</p>}
-      {!loading && maps.length === 0 && !error && (
-        <p className="cm-empty">{search ? 'No map matches your search.' : 'No public maps yet. Be the first!'}</p>
-      )}
-      <div className="cm-grid">
-        {maps.map((m) => (
-          <MapCard key={m.id} m={m} />
-        ))}
-      </div>
-      {more && (
-        <button type="button" className="cm-btn cm-more" onClick={() => setPage((p) => p + 1)}>
-          Show more
-        </button>
-      )}
+        {more && (
+          <button type="button" className="cm-btn cm-more" onClick={() => setPage((p) => p + 1)}>
+            Show more
+          </button>
+        )}
+      </section>
     </main>
   )
 }
