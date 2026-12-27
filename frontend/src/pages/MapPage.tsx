@@ -132,7 +132,7 @@ export default function MapPage() {
 
   const [weapons, setWeapons] = useState<Weapon[]>([])
   const [units, setUnits] = useState<OrbatUnit[]>([]) // military units (ORBAT)
-  const [landFires, setLandFires] = useState<LandFires['features']>([]) // fires on land seen by satellite (last 48 h)
+  const [landFires, setLandFires] = useState<LandFires['features']>([]) // fire hotspots on land (last 48 h)
 
   // The page open in the side panel: Map, Events, News or Weapon reach
   // ("Weapon reach" shows the weapons and air defence boxes; leaving it clears what they drew)
@@ -387,10 +387,10 @@ export default function MapPage() {
             (e) =>
               e.id !== hiddenItem.event &&
               inCountry(e.country_code, country) &&
-              (e.icon === 'fire' ? visible.sea_fires : visible.events),
+              (e.icon === 'fire' ? visible.fires : visible.events),
           ),
     )
-  }, [map, shownEvents, visible.events, visible.sea_fires, country, hiddenItem.event, historyMode])
+  }, [map, shownEvents, visible.events, visible.fires, country, hiddenItem.event, historyMode])
 
   // Frontlines: right country, side switched on, not the layer being edited,
   // and inside each layer only the shapes whose switch is on (frontlines / fighting / explosion)
@@ -421,12 +421,12 @@ export default function MapPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, units, country, hiddenSides, visible.units, historyMode, timelineDate])
 
-  // Satellite fires on land: right country, the switch on. Not on a past date (they are only the last 48 hours).
+  // Fire hotspots on land: right country, the "Fire hotspots" switch on (the same switch as the ones at sea). Not on a past date (they are only the last 48 hours).
   useEffect(() => {
     if (!map) return
-    const shown = historyMode || timelineDate || !visible.land_fires ? [] : landFires.filter((f) => inCountry(f.properties.country, country))
+    const shown = historyMode || timelineDate || !visible.fires ? [] : landFires.filter((f) => inCountry(f.properties.country, country))
     showLandFires(map, shown)
-  }, [map, landFires, country, visible.land_fires, historyMode, timelineDate])
+  }, [map, landFires, country, visible.fires, historyMode, timelineDate])
 
   // Siren alerts: only in the "All" and Israel tabs, only the switched-on types
   useEffect(() => {
@@ -752,9 +752,9 @@ export default function MapPage() {
   const typeCounts: Partial<Record<Category, number>> = {}
   const addOne = (category: Category) => (typeCounts[category] = (typeCounts[category] ?? 0) + 1)
   for (const l of locations) if (inCountry(l.country_code, country)) addOne(l.type_code as Category)
-  for (const e of events) if (inCountry(e.country_code, country)) addOne(e.icon === 'fire' ? 'sea_fires' : 'events')
+  for (const e of events) if (inCountry(e.country_code, country)) addOne(e.icon === 'fire' ? 'fires' : 'events')
   for (const u of units) if (u.lng !== null && inCountry(u.country_code, country)) addOne('units')
-  for (const f of landFires) if (inCountry(f.properties.country, country)) addOne('land_fires')
+  for (const f of landFires) if (inCountry(f.properties.country, country)) addOne('fires')
   // Fighting / explosion icons drawn inside the country's frontline layers
   for (const l of layers) {
     if (!inCountry(l.country_code, country)) continue

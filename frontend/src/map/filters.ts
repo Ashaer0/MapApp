@@ -9,8 +9,7 @@ export type Category =
   | 'rockets'
   | 'drones'
   | 'events'
-  | 'sea_fires' // fires at sea seen by the satellite (events with icon 'fire')
-  | 'land_fires' // fires on land seen by the satellite (NASA FIRMS hot spots, a layer of their own)
+  | 'fires' // fire hotspots seen by satellite (NASA FIRMS): at sea (events with icon 'fire') and on land (their own layer)
   | 'frontlines'
   | 'fighting'
   | 'explosion'
@@ -29,8 +28,7 @@ export const ALL_VISIBLE: Visible = {
   rockets: true,
   drones: true,
   events: true,
-  sea_fires: true,
-  land_fires: true,
+  fires: true,
   frontlines: true,
   fighting: true,
   explosion: true,

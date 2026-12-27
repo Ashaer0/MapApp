@@ -22,3 +22,7 @@ CREATE INDEX IF NOT EXISTS idx_land_hotspots_time ON land_hotspots (detected_at)
 CREATE INDEX IF NOT EXISTS idx_land_hotspots_cell ON land_hotspots (cell_x, cell_y, detected_at);
 -- Finding the country of a point is quick with this (it may exist already)
 CREATE INDEX IF NOT EXISTS idx_country_borders_geom ON country_borders USING gist (geom);
+
+-- One name for the satellite fires, at sea and on land: "Fire hotspot". Renames the sea fires' event type
+-- (shown in the event cards and the admin's Events tab). Fires already on the map keep their old title for their last hours.
+UPDATE event_types SET name = 'Fire hotspot (satellite)' WHERE code = 'sea_fire';

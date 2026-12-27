@@ -1,4 +1,4 @@
-// Fires on land seen by satellite (NASA FIRMS): small dots, bright yellow-orange when new and dark red when a day
+// Fire hotspots on land, seen by satellite (NASA FIRMS): small dots, bright yellow-orange when new and dark red when a day
 // or two old, a bit bigger for a stronger fire. Clicking one tells when and which satellite saw it.
 import * as maplibregl from 'maplibre-gl'
 import type { Feature } from 'geojson'
@@ -43,7 +43,7 @@ export function setupLandFireLayers(map: maplibregl.Map) {
     new maplibregl.Popup({ maxWidth: '280px', offset: 8 })
       .setLngLat([lng, lat])
       .setDOMContent(
-        buildPopup('Fire seen by satellite', `${countryName(String(p.country))} · ${ago(at)}`, [
+        buildPopup('Fire hotspot', `On land · ${countryName(String(p.country))} · ${ago(at)}`, [
           `Seen: ${at.toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} UTC`,
           p.frp !== null && p.frp !== undefined && p.frp !== 'null' ? `Fire power: ${Number(p.frp).toFixed(1)} MW` : null,
           `Satellite: ${sat} (VIIRS)${p.conf === 'h' ? ' · high confidence' : ''}`,
