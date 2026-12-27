@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-  changePassword, deleteMap, errorText, fetchGallery, fetchMe, fetchMyMaps, fetchProfile, fetchProviders, isLoggedOut, linkProvider, logout, mapLink,
+  changePassword, deleteMap, errorText, fetchGallery, fetchMe, fetchMyMaps, fetchProfile, fetchProviders, isLoggedOut, linkProvider, loggedInAs, logout, mapLink,
   saveLogin, unlinkProvider, updateMe, SOCIAL_SITES, type MapSummary, type Me, type Provider, type PublicMapper, type Socials,
 } from './api'
 import Preview from './Preview'
@@ -196,9 +196,13 @@ export function StudioPage() {
   )
 }
 
+// A map maker's page (/u/username), laid out like the shared map page: the profile in a side panel, their maps beside it
 export function ProfilePage({ username }: { username: string }) {
   const [data, setData] = useState<{ mapper: PublicMapper; maps: MapSummary[] } | null>(null)
   const [error, setError] = useState('')
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState<'new' | 'popular'>('new')
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     fetchProfile(username)
       .then((d) => {
@@ -207,25 +211,143 @@ export function ProfilePage({ username }: { username: string }) {
       })
       .catch((err) => setError(errorText(err)))
   }, [username])
-  if (error) return <main className="cm-page"><p className="cm-error">{error}</p></main>
-  if (!data) return <main className="cm-page" />
-  return (
-    <main className="cm-page">
-      <section className="cm-profile">
-        <div className="cm-avatar" aria-hidden="true">{(data.mapper.display_name || data.mapper.username)[0].toUpperCase()}</div>
-        <div>
-          <h1 dir="auto">{data.mapper.display_name || data.mapper.username}</h1>
-          <p className="cm-muted">@{data.mapper.username} · joined {date(data.mapper.created_at)} · {data.maps.length} public maps</p>
-          {data.mapper.bio && <p dir="auto">{data.mapper.bio}</p>}
-          <SocialLinks socials={data.mapper.socials} xVerified={data.mapper.x_verified} />
+
+  if (error)
+    return (
+      <main className="cm-auth">
+        <div className="cm-card">
+          <h1>Map maker not found</h1>
+          <p className="cm-muted">{error}</p>
+          <a className="cm-btn cm-btn-primary" href="/community" onClick={onLink}>
+            See the gallery
+          </a>
         </div>
+      </main>
+    )
+  if (!data) return <main className="pf" aria-busy="true" />
+
+  const { mapper, maps } = data
+  const name = mapper.display_name || mapper.username
+  const own = loggedInAs()?.toLowerCase() === mapper.username.toLowerCase()
+  const views = maps.reduce((n, m) => n + m.views, 0)
+  const shapes = maps.reduce((n, m) => n + m.shape_count, 0)
+  const needle = q.trim().toLowerCase()
+  const shown = maps
+    .filter((m) => !needle || m.title.toLowerCase().includes(needle) || (m.description ?? '').toLowerCase().includes(needle))
+    .sort((x, y) => (sort === 'popular' ? y.views - x.views : (y.published_at ?? '').localeCompare(x.published_at ?? '')))
+  const link = `${window.location.origin}/u/${mapper.username}`
+
+  return (
+    <main className="pf">
+      <aside className="pf-panel" aria-label={`About ${name}`}>
+        <span className="vw-kicker">Map maker</span>
+        <div className="pf-who">
+          <div className="pf-avatar" aria-hidden="true">
+            {name[0].toUpperCase()}
+          </div>
+          <div>
+            <h1 dir="auto">{name}</h1>
+            <p className="cm-muted">
+              @{mapper.username}
+              {mapper.x_verified && (
+                <span className="cm-verified pf-verified" title="They logged in with their X account">
+                  ✓
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+        {mapper.bio && (
+          <p className="pf-bio" dir="auto">
+            {mapper.bio}
+          </p>
+        )}
+
+        <dl className="vw-stats">
+          <div>
+            <dt>Maps</dt>
+            <dd>{maps.length}</dd>
+          </div>
+          <div>
+            <dt>Views</dt>
+            <dd>{views.toLocaleString('en')}</dd>
+          </div>
+          <div>
+            <dt>Shapes</dt>
+            <dd>{shapes.toLocaleString('en')}</dd>
+          </div>
+        </dl>
+        <p className="cm-muted pf-joined">Joined {date(mapper.created_at)}</p>
+
+        {Object.values(mapper.socials ?? {}).some(Boolean) && (
+          <section className="pf-section">
+            <h2 className="cm-section-title">Find them on</h2>
+            <SocialLinks socials={mapper.socials} xVerified={mapper.x_verified} />
+          </section>
+        )}
+
+        <div className="pf-actions">
+          {own ? (
+            <a className="cm-btn cm-btn-primary" href="/community/account" onClick={onLink}>
+              Edit my profile
+            </a>
+          ) : null}
+          <button type="button" className="cm-btn" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>
+            {copied ? 'Link copied ✓' : 'Copy profile link'}
+          </button>
+        </div>
+      </aside>
+
+      <section className="pf-maps" aria-label="Maps">
+        <div className="pf-toolbar">
+          <h2>
+            Maps <span className="ed-layer-count">{maps.length}</span>
+          </h2>
+          <span className="pf-gap" />
+          {maps.length > 3 && (
+            <label className="pf-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${name}'s maps`} aria-label="Search the maps" dir="auto" />
+            </label>
+          )}
+          {maps.length > 1 && (
+            <div className="cm-tabs" role="group" aria-label="Order">
+              <button type="button" className={sort === 'new' ? 'cm-tab active' : 'cm-tab'} onClick={() => setSort('new')}>
+                Newest
+              </button>
+              <button type="button" className={sort === 'popular' ? 'cm-tab active' : 'cm-tab'} onClick={() => setSort('popular')}>
+                Most viewed
+              </button>
+            </div>
+          )}
+        </div>
+
+        {maps.length === 0 ? (
+          <div className="pf-empty">
+            <p>
+              <strong>No public maps yet.</strong>
+            </p>
+            {own ? (
+              <a className="cm-btn cm-btn-primary" href="/community/studio/new" onClick={onLink}>
+                Draw your first map
+              </a>
+            ) : (
+              <p className="cm-muted">Maps {name} makes public will show here.</p>
+            )}
+          </div>
+        ) : shown.length === 0 ? (
+          <p className="cm-empty">No map matches “{q}”.</p>
+        ) : (
+          <div className="cm-grid pf-grid">
+            {shown.map((m) => (
+              <MapCard key={m.id} m={m} />
+            ))}
+          </div>
+        )}
       </section>
-      {data.maps.length === 0 && <p className="cm-empty">No public maps yet.</p>}
-      <div className="cm-grid">
-        {data.maps.map((m) => (
-          <MapCard key={m.id} m={m} />
-        ))}
-      </div>
     </main>
   )
 }
