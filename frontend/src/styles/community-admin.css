@@ -1,0 +1,4 @@
+/* Admin → Community tab */
+.community-table a { color: #8ab4ff; text-decoration: none; }
+.community-table a:hover { text-decoration: underline; }
+.community-table tr.row-off td { opacity: 0.55; }
