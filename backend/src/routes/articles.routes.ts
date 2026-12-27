@@ -9,7 +9,7 @@ import {
   updateArticle,
 } from '../controllers/articles.controller';
 import { getImage } from '../controllers/images.controller';
-import { requireAdmin } from '../utils/requireAdmin';
+import { requireWriter } from '../utils/requireAdmin';
 
 export const articlesRoutes = Router();
 
@@ -17,11 +17,11 @@ export const articlesRoutes = Router();
 // (Pictures have their own address now: /api/images, see images.routes.ts)
 
 // Admin only
-articlesRoutes.get('/admin', requireAdmin, getAllArticles);
-articlesRoutes.get('/admin/:id', requireAdmin, getArticleForAdmin);
-articlesRoutes.post('/', requireAdmin, createArticle);
-articlesRoutes.put('/:id', requireAdmin, updateArticle);
-articlesRoutes.delete('/:id', requireAdmin, deleteArticle);
+articlesRoutes.get('/admin', requireWriter, getAllArticles);
+articlesRoutes.get('/admin/:id', requireWriter, getArticleForAdmin);
+articlesRoutes.post('/', requireWriter, createArticle);
+articlesRoutes.put('/:id', requireWriter, updateArticle);
+articlesRoutes.delete('/:id', requireWriter, deleteArticle);
 
 // Public
 articlesRoutes.get('/', getPublishedArticles);

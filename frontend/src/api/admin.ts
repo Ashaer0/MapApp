@@ -1,5 +1,5 @@
 // Calls used by the admin page.
-import { api } from './client'
+import { api, type Role } from './client'
 import type {
   LocationInput,
   AdminNewsItem,
@@ -27,9 +27,9 @@ import type {
   WeaponType,
 } from '../types'
 
-export async function login(username: string, password: string): Promise<string> {
-  const { data } = await api.post<{ token: string }>('/auth/login', { username, password })
-  return data.token
+export async function login(username: string, password: string): Promise<{ token: string; role: Role }> {
+  const { data } = await api.post<{ token: string; role: Role }>('/auth/login', { username, password })
+  return data
 }
 
 export async function fetchEventTypes(): Promise<EventType[]> {

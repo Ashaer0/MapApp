@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import LoginForm from '../components/LoginForm'
 import EventList from '../components/EventList'
-import { TOKEN_KEY } from '../api/client'
+import { currentRole, hasRole, isUnauthorized, ROLE_KEY, TOKEN_KEY, type Role } from '../api/client'
+import { fetchMe, type Me } from '../api/users'
+import UsersAdmin from '../components/UsersAdmin'
+import AccountPanel from '../components/AccountPanel'
 import LocationsAdmin from '../components/Locationsadmin'
 import LayerImport from '../components/LayerImport'
 import WeaponsAdmin from '../components/WeaponsAdmin'
@@ -13,24 +16,66 @@ import AdsAdmin from '../components/AdsAdmin'
 import OrbatAdmin from '../components/OrbatAdmin'
 import CommunityAdmin from '../components/CommunityAdmin'
 
-type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles' | 'history' | 'orbat' | 'community' | 'ads'
+type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles' | 'history' | 'orbat' | 'community' | 'ads' | 'users' | 'account'
 
-// The admin page: shows the login form, or the admin tools once logged in.
+// The tabs, in order, and the smallest role that may open each one (the backend checks the same)
+const TABS: { tab: Tab; label: string; min: Role }[] = [
+  { tab: 'list', label: 'Events', min: 'editor' },
+  { tab: 'bases', label: 'Bases', min: 'editor' },
+  { tab: 'frontlines', label: 'Frontlines', min: 'editor' },
+  { tab: 'import', label: 'Import map', min: 'editor' },
+  { tab: 'weapons', label: 'Weapons', min: 'editor' },
+  { tab: 'news', label: 'News', min: 'writer' },
+  { tab: 'articles', label: 'Articles', min: 'writer' },
+  { tab: 'history', label: 'History', min: 'editor' },
+  { tab: 'orbat', label: 'Forces', min: 'editor' },
+  { tab: 'community', label: 'Community', min: 'admin' }, // map makers' maps and accounts: take down, switch off
+  { tab: 'ads', label: 'Ads', min: 'admin' },
+  { tab: 'users', label: 'Users', min: 'admin' },
+]
+
+// The admin page: shows the login form, or the tools the user's role allows once logged in.
 export default function AdminPage() {
   // Keep the token after a page refresh
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY))
-  const [tab, setTab] = useState<Tab>('list')
+  const [role, setRole] = useState<Role | null>(() => currentRole())
+  const [me, setMe] = useState<Me | null>(null)
+  const [chosen, setChosen] = useState<Tab | null>(null)
   const [unverified, setUnverified] = useState(0) // events waiting for review: shown on the Events tab
 
-  function handleLogin(newToken: string) {
+  const tabs = TABS.filter((t) => hasRole(role, t.min))
+  // The open tab: the one clicked if this role may see it, else the first one it may see
+  const tab: Tab = chosen === 'account' || tabs.some((t) => t.tab === chosen) ? chosen! : (tabs[0]?.tab ?? 'account')
+
+  function handleLogin(newToken: string, newRole: Role) {
     localStorage.setItem(TOKEN_KEY, newToken)
+    localStorage.setItem(ROLE_KEY, newRole)
     setToken(newToken)
+    setRole(newRole)
+    setChosen(null)
   }
 
   function handleLogout() {
     localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(ROLE_KEY)
     setToken(null)
+    setRole(null)
+    setMe(null)
   }
+
+  // Who is logged in: asked again on each visit, so a role changed by an admin shows at once
+  useEffect(() => {
+    if (!token) return
+    fetchMe()
+      .then((m) => {
+        setMe(m)
+        setRole(m.role)
+        localStorage.setItem(ROLE_KEY, m.role)
+      })
+      .catch((err) => {
+        if (isUnauthorized(err)) handleLogout()
+      })
+  }, [token])
 
   if (!token) {
     return (
@@ -50,44 +95,19 @@ export default function AdminPage() {
         </div>
 
         <nav className="tabs">
-          <button className={tab === 'list' ? 'tab active' : 'tab'} onClick={() => setTab('list')}>
-            Events
-            {unverified > 0 && <span className="tab-count">{unverified}</span>}
-          </button>
-          <button className={tab === 'bases' ? 'tab active' : 'tab'} onClick={() => setTab('bases')}>
-            Bases
-          </button>
-          <button className={tab === 'frontlines' ? 'tab active' : 'tab'} onClick={() => setTab('frontlines')}>
-            Frontlines
-          </button>
-          <button className={tab === 'import' ? 'tab active' : 'tab'} onClick={() => setTab('import')}>
-            Import map
-          </button>
-          <button className={tab === 'weapons' ? 'tab active' : 'tab'} onClick={() => setTab('weapons')}>
-            Weapons
-          </button>
-          <button className={tab === 'news' ? 'tab active' : 'tab'} onClick={() => setTab('news')}>
-            News
-          </button>
-          <button className={tab === 'articles' ? 'tab active' : 'tab'} onClick={() => setTab('articles')}>
-            Articles
-          </button>
-          <button className={tab === 'history' ? 'tab active' : 'tab'} onClick={() => setTab('history')}>
-            History
-          </button>
-          <button className={tab === 'orbat' ? 'tab active' : 'tab'} onClick={() => setTab('orbat')}>
-            Forces
-          </button>
-          <button className={tab === 'community' ? 'tab active' : 'tab'} onClick={() => setTab('community')}>
-            Community
-          </button>
-          <button className={tab === 'ads' ? 'tab active' : 'tab'} onClick={() => setTab('ads')}>
-            Ads
-          </button>
+          {tabs.map((t) => (
+            <button key={t.tab} className={tab === t.tab ? 'tab active' : 'tab'} onClick={() => setChosen(t.tab)}>
+              {t.label}
+              {t.tab === 'list' && unverified > 0 && <span className="tab-count">{unverified}</span>}
+            </button>
+          ))}
         </nav>
 
         <div className="topbar-links">
           <a href="/">View map</a>
+          <button className={tab === 'account' ? 'btn btn-ghost active' : 'btn btn-ghost'} onClick={() => setChosen('account')} title="My account">
+            {me?.username ?? 'My account'}
+          </button>
           <button className="btn btn-ghost" onClick={handleLogout}>
             Log out
           </button>
@@ -106,6 +126,18 @@ export default function AdminPage() {
         {tab === 'orbat' && <OrbatAdmin onLoggedOut={handleLogout} />}
         {tab === 'community' && <CommunityAdmin onLoggedOut={handleLogout} />}
         {tab === 'ads' && <AdsAdmin onLoggedOut={handleLogout} />}
+        {tab === 'users' && <UsersAdmin meId={me?.id ?? null} onLoggedOut={handleLogout} />}
+        {tab === 'account' && role && (
+          <AccountPanel
+            username={me?.username ?? ''}
+            role={role}
+            onNewToken={(t) => {
+              localStorage.setItem(TOKEN_KEY, t)
+              setToken(t)
+            }}
+            onLoggedOut={handleLogout}
+          />
+        )}
       </main>
     </div>
   )
