@@ -803,6 +803,13 @@
   box-shadow: 0 0 0 3px rgba(255, 40, 20, 0.25);
 }
 
+/* Map key: land fires, an orange dot (new) fading to dark red (two days old) */
+.map-key-dot.land-fire {
+  background: radial-gradient(circle, #ffd23f 0 30%, #ff8c1a 55%, #8f1d12 100%);
+  border: 1px solid rgba(60, 10, 0, 0.6);
+  box-shadow: 0 0 0 3px rgba(255, 140, 26, 0.25);
+}
+
 /* Map key: strikes, a small red pin like on the map */
 .map-key-pin {
   flex: none;

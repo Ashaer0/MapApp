@@ -16,6 +16,7 @@ import { historyRoutes } from './history.routes';
 import { imagesRoutes } from './images.routes';
 import { adsRoutes } from './ads.routes';
 import { orbatRoutes } from './orbat.routes';
+import { firesRoutes } from './fires.routes';
 import { usersRoutes } from './users.routes';
 import { communityRoutes } from './community.routes';
 
@@ -46,5 +47,6 @@ routes.use('/history', historyRoutes);
 routes.use('/images', imagesRoutes); // the pictures of articles, history stories and event cards
 routes.use('/ads', adsRoutes); // ad units and where they show on the site
 routes.use('/orbat', orbatRoutes); // military units (order of battle) of each side
+routes.use('/fires', firesRoutes); // fires on land seen by satellite (NASA FIRMS)
 routes.use('/users', usersRoutes); // the team's accounts and roles (admins only)
 routes.use('/community', communityRoutes); // map makers: accounts, their maps, the gallery

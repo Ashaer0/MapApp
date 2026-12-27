@@ -37,6 +37,7 @@ const TYPES: { category: Category; label: string; icon?: string }[] = [
   { category: 'units', label: 'Military units' },
   { category: 'events', label: 'Strikes' },
   { category: 'sea_fires', label: 'Sea fires (satellite)' },
+  { category: 'land_fires', label: 'Land fires (satellite, 48 h)' },
   { category: 'fighting', label: 'Fighting', icon: fightingIcon },
   { category: 'explosion', label: 'Explosions', icon: explosionIcon },
 ]
@@ -45,6 +46,7 @@ const TYPES: { category: Category; label: string; icon?: string }[] = [
 // sea fires are the glowing red dot.
 function LegendMark({ category }: { category: Category }) {
   if (category === 'sea_fires') return <span className="map-key-dot fire" aria-hidden="true" />
+  if (category === 'land_fires') return <span className="map-key-dot land-fire" aria-hidden="true" />
   if (category === 'units')
     return (
       <svg className="map-key-pin" viewBox="0 0 24 24" aria-hidden="true">

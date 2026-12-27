@@ -4,6 +4,7 @@ import { db, checkDbConnection } from './config/db';
 import { startTelegramAlerts } from './listeners/telegramAlerts';
 import { startNewsFeeds } from './listeners/newsFeeds';
 import { startSeaFires } from './listeners/seaFires';
+import { startLandFires } from './listeners/landFires';
 
 async function start() {
   try {
@@ -27,6 +28,8 @@ async function start() {
 
   // Fires at sea seen by satellite (NASA FIRMS). Off without FIRMS_MAP_KEY. Its errors are caught inside too.
   startSeaFires();
+  // Fires on land seen by satellite (same key). Off without FIRMS_MAP_KEY.
+  startLandFires();
 
   const shutdown = (signal: string) => {
     console.log(`${signal} received, shutting down`);
