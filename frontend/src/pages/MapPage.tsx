@@ -49,8 +49,8 @@ import HistoryTimeline from '../components/HistoryTimeline'
 import { fetchStories, fetchStory } from '../api/history'
 import { fetchUnits } from '../api/orbat'
 import { openUnitPopup, setupOrbatLayers, showUnits } from '../map/orbatLayer'
-import { fetchLandFires, type LandFires } from '../api/fires'
-import { setupLandFireLayers, showLandFires } from '../map/landFiresLayer'
+import type { LandFires } from '../api/fires'
+import { followLandFires, setupLandFireLayers, showLandFires } from '../map/landFiresLayer'
 import ForcesPanel from '../components/ForcesPanel'
 import { setupHistoryLayers, showHistory } from '../map/historyLayer'
 import type { AlertsResponse, HistoryEvent, HistoryStep, HistorySummary, MapEvent, MapLayer, MapLocation, OrbatUnit, TimelineDate, Weapon } from '../types'
@@ -252,16 +252,11 @@ export default function MapPage() {
       .catch((err) => console.error('Could not load history stories', err))
   }, [])
 
-  // Fires on land seen by satellite: now and every 10 minutes (FIRMS adds a pass only every few hours)
+  // Fire hotspots on land, the whole world: for what the map shows, again after each move and every 10 minutes
   useEffect(() => {
-    const load = () =>
-      fetchLandFires(24)
-        .then((fc) => setLandFires(fc.features))
-        .catch((err) => console.error('Could not load satellite fires', err))
-    load()
-    const timer = setInterval(load, 10 * 60 * 1000)
-    return () => clearInterval(timer)
-  }, [])
+    if (!map) return
+    return followLandFires(map, setLandFires)
+  }, [map])
 
   // Events: now and every minute
   useEffect(() => {
@@ -741,12 +736,6 @@ export default function MapPage() {
   // A country from a link (an article about a country with nothing on the map yet) must be in the picker too,
   // or the picker would show "All countries" while the map is filtered on it
   if (country !== ALL && !countries.includes(country)) countries.push(country)
-  // A country with satellite fires and nothing else on the map can be picked too
-  const fireCountries = landFires.map((f) => f.properties.country).filter((c) => !countries.includes(c))
-  if (fireCountries.length > 0) {
-    countries.push(...new Set(fireCountries))
-    countries.sort((a, b) => countryName(a).localeCompare(countryName(b)))
-  }
 
   // The map key's "On the map" list: how many of each type the selected country has (a type with 0 gets no row)
   const typeCounts: Partial<Record<Category, number>> = {}
@@ -754,7 +743,8 @@ export default function MapPage() {
   for (const l of locations) if (inCountry(l.country_code, country)) addOne(l.type_code as Category)
   for (const e of events) if (inCountry(e.country_code, country)) addOne(e.icon === 'fire' ? 'fires' : 'events')
   for (const u of units) if (u.lng !== null && inCountry(u.country_code, country)) addOne('units')
-  for (const f of landFires) if (inCountry(f.properties.country, country)) addOne('fires')
+  // Fire hotspots on land: those loaded for the view (a dot can stand for many)
+  for (const f of landFires) if (inCountry(f.properties.country, country)) typeCounts.fires = (typeCounts.fires ?? 0) + f.properties.n
   // Fighting / explosion icons drawn inside the country's frontline layers
   for (const l of layers) {
     if (!inCountry(l.country_code, country)) continue

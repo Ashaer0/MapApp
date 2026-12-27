@@ -1,35 +1,22 @@
-// Settings of the satellite fires on land (NASA FIRMS). Read by src/listeners/landFires.ts.
+// Settings of the fire hotspots on land (NASA FIRMS), the whole world. Read by src/listeners/landFires.ts.
 // Same key as the sea fires: FIRMS_MAP_KEY in .env (free: https://firms.modaps.eosdis.nasa.gov/api/map_key/).
 
-export interface LandArea {
-  name: string; // for the logs
-  box: [west: number, south: number, east: number, north: number]; // FIRMS wants this order
-}
+export const CHECK_EVERY_MINUTES = 60; // FIRMS adds a pass about 3 hours after the satellite flies over
+export const DAYS_TO_READ = 2; // today and yesterday (UTC): late passes of yesterday are caught too
 
-// The areas we ask FIRMS about. Only hot spots inside a country the site covers (the country_borders table)
-// are kept, so an area can be bigger than needed. Boxes may overlap: a spot read twice is saved once.
-export const LAND_AREAS: LandArea[] = [
-  // Ukraine and the Russian side of the front (Belgorod, Kursk, Bryansk, Rostov…), Crimea
-  { name: 'Ukraine and the Russian border', box: [22.0, 44.0, 42.0, 53.5] },
-  // Israel, Gaza, the West Bank, Lebanon, Syria, Jordan
-  { name: 'Levant', box: [34.0, 29.0, 42.5, 37.5] },
-  { name: 'Iraq', box: [38.7, 29.0, 48.7, 37.4] },
-  { name: 'Iran', box: [44.0, 25.0, 63.4, 39.8] },
-  // Yemen and the south of Saudi Arabia
-  { name: 'Yemen', box: [41.5, 12.0, 54.0, 19.5] },
-  { name: 'Sudan', box: [21.8, 8.6, 38.7, 22.3] },
-];
-
-export const CHECK_EVERY_MINUTES = 30; // FIRMS adds a pass about 3 hours after the satellite flies over
-export const DAYS_TO_READ = 2; // each check reads the last 2 days: a pass missed while the server was down is caught later
-export const FIRST_RUN_DAYS = 5; // first run: 5 days (the most FIRMS allows), to learn which places burn every day
-export const KEEP_DAYS = 8; // hot spots older than this are deleted
+export const SHOW_HOURS = 24; // a hotspot stays on the map this long, like the ones at sea
+export const KEEP_HOURS = 26; // hotspots older than this are deleted
+export const KEEP_DAYS = 8; // the squares' days with heat are kept this long (for the gas flare check)
 
 // A place (a ~2 km square, with its 8 neighbours) with heat on this many days of the last week burns all the time:
-// a gas flare, a refinery, a factory. Its hot spots are not shown.
+// a gas flare, a refinery, a factory. Its hotspots are not shown.
 export const STEADY_DAYS = 3;
 export const STEADY_WINDOW_DAYS = 7;
 export const CELL_DEGREES = 0.02;
 
-export const MAX_HOURS = 24; // a hotspot stays on the map this long, like the ones at sea (GET /api/fires)
-// (they are kept KEEP_DAYS in the database anyway: the gas-flare check needs a week)
+// The map asks with its zoom. Zoomed out, the hotspots of one square of this size (degrees) come as one dot
+// with how many there are; from MAX_GROUPED_ZOOM + 1, each hotspot comes on its own.
+export const GROUP_DEGREES: Record<number, number> = { 0: 2, 1: 2, 2: 2, 3: 1, 4: 0.5, 5: 0.25, 6: 0.1 };
+export const MAX_GROUPED_ZOOM = 6;
+export const WORLD_UP_TO_ZOOM = 3; // up to this zoom the map gets the whole world in one answer; closer, only its view
+export const MAX_DOTS = 40_000; // the most dots in one answer
