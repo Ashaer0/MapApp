@@ -15,6 +15,7 @@
     "copy:mysql-to-postgres": "tsx scripts/copyMysqlToPostgres.ts",
     "import:borders": "tsx scripts/importCountryBorders.ts",
     "import:land": "tsx scripts/importLand.ts",
+    "import:fire-borders": "tsx scripts/importFireBorders.ts",
     "tag:news": "tsx scripts/tagNews.ts"
   },
   "dependencies": {

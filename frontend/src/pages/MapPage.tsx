@@ -49,6 +49,8 @@ import HistoryTimeline from '../components/HistoryTimeline'
 import { fetchStories, fetchStory } from '../api/history'
 import { fetchUnits } from '../api/orbat'
 import { openUnitPopup, setupOrbatLayers, showUnits } from '../map/orbatLayer'
+import type { LandFires } from '../api/fires'
+import { followLandFires, setupLandFireLayers, showLandFires } from '../map/landFiresLayer'
 import ForcesPanel from '../components/ForcesPanel'
 import { setupHistoryLayers, showHistory } from '../map/historyLayer'
 import type { AlertsResponse, HistoryEvent, HistoryStep, HistorySummary, MapEvent, MapLayer, MapLocation, OrbatUnit, TimelineDate, Weapon } from '../types'
@@ -130,6 +132,7 @@ export default function MapPage() {
 
   const [weapons, setWeapons] = useState<Weapon[]>([])
   const [units, setUnits] = useState<OrbatUnit[]>([]) // military units (ORBAT)
+  const [landFires, setLandFires] = useState<LandFires['features']>([]) // fire hotspots on land (last 24 h, like the ones at sea)
 
   // The page open in the side panel: Map, Events, News or Weapon reach
   // ("Weapon reach" shows the weapons and air defence boxes; leaving it clears what they drew)
@@ -200,6 +203,7 @@ export default function MapPage() {
       setupWeaponLayers(map)
       setupDefenceLayers(map) // under the bases, so the site icons stay on top of the coverage
       setupHistoryLayers(map) // the gold borders of history stories, under the frontlines
+      setupLandFireLayers(map) // satellite fires on land: above the frontlines, under units, bases and events
       setupOrbatLayers(map) // military units: above the frontlines, under bases and events
       await setupLocationLayers(map) // bases and events last, so they're drawn on top
       setupEventLayers(map) // events above bases
@@ -247,6 +251,12 @@ export default function MapPage() {
       .then(setStories)
       .catch((err) => console.error('Could not load history stories', err))
   }, [])
+
+  // Fire hotspots on land, the whole world: for what the map shows, again after each move and every 10 minutes
+  useEffect(() => {
+    if (!map) return
+    return followLandFires(map, setLandFires)
+  }, [map])
 
   // Events: now and every minute
   useEffect(() => {
@@ -372,10 +382,10 @@ export default function MapPage() {
             (e) =>
               e.id !== hiddenItem.event &&
               inCountry(e.country_code, country) &&
-              (e.icon === 'fire' ? visible.sea_fires : visible.events),
+              (e.icon === 'fire' ? visible.fires : visible.events),
           ),
     )
-  }, [map, shownEvents, visible.events, visible.sea_fires, country, hiddenItem.event, historyMode])
+  }, [map, shownEvents, visible.events, visible.fires, country, hiddenItem.event, historyMode])
 
   // Frontlines: right country, side switched on, not the layer being edited,
   // and inside each layer only the shapes whose switch is on (frontlines / fighting / explosion)
@@ -405,6 +415,13 @@ export default function MapPage() {
     showUnits(map, historyMode || timelineDate || !visible.units ? [] : shownUnits, units)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, units, country, hiddenSides, visible.units, historyMode, timelineDate])
+
+  // Fire hotspots on land: right country, the "Fire hotspots" switch on (the same switch as the ones at sea). Not on a past date (they are only the last 24 hours).
+  useEffect(() => {
+    if (!map) return
+    const shown = historyMode || timelineDate || !visible.fires ? [] : landFires.filter((f) => inCountry(f.properties.country, country))
+    showLandFires(map, shown)
+  }, [map, landFires, country, visible.fires, historyMode, timelineDate])
 
   // Siren alerts: only in the "All" and Israel tabs, only the switched-on types
   useEffect(() => {
@@ -724,8 +741,10 @@ export default function MapPage() {
   const typeCounts: Partial<Record<Category, number>> = {}
   const addOne = (category: Category) => (typeCounts[category] = (typeCounts[category] ?? 0) + 1)
   for (const l of locations) if (inCountry(l.country_code, country)) addOne(l.type_code as Category)
-  for (const e of events) if (inCountry(e.country_code, country)) addOne(e.icon === 'fire' ? 'sea_fires' : 'events')
+  for (const e of events) if (inCountry(e.country_code, country)) addOne(e.icon === 'fire' ? 'fires' : 'events')
   for (const u of units) if (u.lng !== null && inCountry(u.country_code, country)) addOne('units')
+  // Fire hotspots on land: those loaded for the view (a dot can stand for many)
+  for (const f of landFires) if (inCountry(f.properties.country, country)) typeCounts.fires = (typeCounts.fires ?? 0) + f.properties.n
   // Fighting / explosion icons drawn inside the country's frontline layers
   for (const l of layers) {
     if (!inCountry(l.country_code, country)) continue

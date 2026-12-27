@@ -796,7 +796,7 @@
 .map-key-row.off .map-key-dot,
 .map-key-row.off .map-key-label {
   opacity: 0.45;
-}/* Map key: sea fires, the glowing red dot they have on the map */
+}/* Map key: fire hotspots (land and sea), the glowing red dot */
 .map-key-dot.fire {
   background: #ff2a14;
   border: 1.5px solid #a30d00;

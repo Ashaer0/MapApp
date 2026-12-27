@@ -11,7 +11,7 @@ import type { Hotspot } from '../types/seaFires.types';
 // The title and text of every satellite fire. Short on purpose: the card already says
 // "Seen by satellite, not checked by our team yet" and "Source: NASA FIRMS".
 // (Also used by "Delete card" in events.service.ts, to give a fire its satellite text back.)
-export const SEA_FIRE_TITLE = 'Fire at sea, seen by satellite';
+export const SEA_FIRE_TITLE = 'Fire hotspot at sea';
 export const SEA_FIRE_TEXT = 'Red alert detected by NASA.';
 
 // learnOnly = true on the very first run: save the hot spots (to learn where the platforms are) but make no events,

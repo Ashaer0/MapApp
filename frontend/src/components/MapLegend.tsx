@@ -26,7 +26,7 @@ interface Props {
 }
 
 // The types the visitor can show / hide, in this order, with the same picture as on the map.
-// Strikes and sea fires have no picture file: LegendMark draws theirs.
+// Strikes and fire hotspots have no picture file: LegendMark draws theirs.
 const TYPES: { category: Category; label: string; icon?: string }[] = [
   { category: 'military_base', label: 'Military bases', icon: militaryBaseIcon },
   { category: 'airport', label: 'Airports', icon: airportIcon },
@@ -36,15 +36,15 @@ const TYPES: { category: Category; label: string; icon?: string }[] = [
   { category: 'missile_base', label: 'Missile bases', icon: missileBaseIcon },
   { category: 'units', label: 'Military units' },
   { category: 'events', label: 'Strikes' },
-  { category: 'sea_fires', label: 'Sea fires (satellite)' },
+  { category: 'fires', label: 'Fire hotspots (satellite)' },
   { category: 'fighting', label: 'Fighting', icon: fightingIcon },
   { category: 'explosion', label: 'Explosions', icon: explosionIcon },
 ]
 
 // The mark for a type with no picture: strikes are pins on the map (a small red pin here),
-// sea fires are the glowing red dot.
+// fire hotspots are the glowing red dot.
 function LegendMark({ category }: { category: Category }) {
-  if (category === 'sea_fires') return <span className="map-key-dot fire" aria-hidden="true" />
+  if (category === 'fires') return <span className="map-key-dot fire" aria-hidden="true" />
   if (category === 'units')
     return (
       <svg className="map-key-pin" viewBox="0 0 24 24" aria-hidden="true">
