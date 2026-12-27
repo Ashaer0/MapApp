@@ -55,12 +55,33 @@ export interface MapSummary {
   preview: FeatureCollection | null
 }
 
+// The community map a copy came from (as it was then: kept even if the original changes or is deleted)
+export interface BasedOn {
+  slug: string
+  title: string
+  username: string
+  display_name: string | null
+  at: string
+}
+
+export type SiteLayer = 'frontlines' | 'bases' | 'events'
+// Data copied from the site's live map
+export interface SiteData {
+  countries: string[] // 'UA' … or 'ALL'
+  layers: SiteLayer[]
+  at: string
+}
+
 export interface MapFull extends MapSummary {
   geojson: FeatureCollection
   center_lng: number | null
   center_lat: number | null
   zoom: number | null
   basemap: Basemap
+  allow_copy: boolean // the maker lets others copy it
+  based_on: BasedOn | null
+  site_data: SiteData | null
+  copies: number // how many maps were copied from it
 }
 
 export interface MapInput {
@@ -72,6 +93,8 @@ export interface MapInput {
   zoom: number | null
   basemap: Basemap
   visibility: Visibility
+  allow_copy: boolean
+  site_data: { countries: string[]; layers: SiteLayer[] } | null // live map data added since the last save (credited on the map)
 }
 
 export type Provider = 'google' | 'x'
@@ -136,6 +159,8 @@ export const deleteMap = (id: number) => capi.delete(`/my/maps/${id}`)
 export const fetchGallery = async (q: string, sort: 'new' | 'popular', page: number) =>
   (await capi.get<MapSummary[]>('/maps', { params: { q: q || undefined, sort, page } })).data
 export const fetchSharedMap = async (slug: string) => (await capi.get<MapFull>(`/maps/${slug}`)).data
+// Copy a shared map into "My maps" (a new draft that credits the original)
+export const copyMap = async (slug: string) => (await capi.post<MapFull>(`/maps/${slug}/copy`)).data
 export const fetchProfile = async (username: string) => (await capi.get<{ mapper: PublicMapper; maps: MapSummary[] }>(`/mappers/${username}`)).data
 
 // The link to share a map. It goes through the backend's /s/ page, which gives X, Facebook, Telegram, WhatsApp…

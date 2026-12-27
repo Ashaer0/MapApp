@@ -21,7 +21,7 @@ import { DEFAULT_COLOR } from './shapesLayer'
 
 // Colors of the dots that stand for icons while editing
 // While editing, pins are dots: the color tells which icon they have (file = an icon from a KMZ)
-const ICON_COLORS: Record<string, HexColor> = { fighting: '#c81e28', explosion: '#f56e14', text: '#ffffff', file: '#4fc3f7' }
+const ICON_COLORS: Record<string, HexColor> = { fighting: '#c81e28', explosion: '#f56e14', text: '#ffffff', file: '#4fc3f7', base: '#1d2329' }
 
 // Read a color / number from a shape, or use a default
 function color(f: GeoJSONStoreFeatures, key: string, fallback = DEFAULT_COLOR): HexColor {

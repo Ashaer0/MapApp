@@ -5,6 +5,7 @@ import { buildPopup } from './popup'
 import { tacticalShapes } from './tactical'
 import fightingIcon from '../assets/icons/fighting.png'
 import explosionIcon from '../assets/icons/explosion.png'
+import baseIcon from '../assets/icons/military_base.png'
 import arrowheadIcon from '../assets/icons/arrowhead.png'
 
 export const DEFAULT_COLOR = '#e5484d' // used when a shape has no color
@@ -74,11 +75,13 @@ export async function setupShapeLayers(map: maplibregl.Map) {
   const images: [string, string, boolean][] = [
     ['fighting', fightingIcon, false],
     ['explosion', explosionIcon, false],
+    ['base', baseIcon, false], // a military site copied from the live map into a community map
     ['arrowhead', arrowheadIcon, true],
   ]
   for (const [name, url, sdf] of images) {
     const image = await map.loadImage(url)
-    if (!map.hasImage(name)) map.addImage(name, image.data, { sdf })
+    // The icons are 64 px; a bigger picture (the base's is 128 px) is shown at the same size
+    if (!map.hasImage(name)) map.addImage(name, image.data, { sdf, pixelRatio: image.data.width / 64 })
   }
 
   // 2. One source for all shapes (filled later by showShapes)
@@ -167,7 +170,7 @@ export async function setupShapeLayers(map: maplibregl.Map) {
     id: 'shapes-icons',
     type: 'symbol',
     source: 'shapes',
-    filter: ['match', ['get', 'icon'], ['fighting', 'explosion', 'file'], true, false],
+    filter: ['match', ['get', 'icon'], ['fighting', 'explosion', 'file', 'base'], true, false],
     layout: {
       'icon-image': [
         'case',

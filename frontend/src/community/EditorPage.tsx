@@ -7,7 +7,11 @@ import type { Feature } from 'geojson'
 import { AREA_TOOL_MODES, cancelDrawing, createDraw, finishDrawing, fromDraw, toDrawFeatures } from '../map/drawTools'
 import { TACTICAL_TYPES } from '../map/tactical'
 import { ECHELONS } from '../map/milsymbols'
-import { createMap, errorText, fetchMyMap, isLoggedOut, logout, mapLink, updateMap, type Basemap, type MapInput, type Visibility } from './api'
+import { createMap, errorText, fetchMyMap, isLoggedOut, logout, mapLink, updateMap, type BasedOn, type Basemap, type MapInput, type SiteData, type SiteLayer, type Visibility } from './api'
+import Credit from './Credit'
+import { liveMapShapes, SITE_LAYER_LABELS } from './fromLiveMap'
+import { fetchCountries } from '../api/countries'
+import type { Country } from '../types/countries'
 import { navigate, onLink } from './router'
 import { ShareButtons } from './Social'
 import { fitToShapes, styleFor } from './mapStyles'
@@ -98,6 +102,29 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
   const [panelOpen, setPanelOpen] = useState(true)
   const [tab, setTab] = useState<Tab>('draw')
   const [sheetUp, setSheetUp] = useState(false) // phones: the panel pulled up
+  // Copies (اقتباس): the credit, and whether others may copy this map
+  const [allowCopy, setAllowCopy] = useState(true)
+  const [basedOn, setBasedOn] = useState<BasedOn | null>(null)
+  const [siteData, setSiteData] = useState<SiteData | null>(null) // live map data credited on the saved map
+  const [pendingSite, setPendingSite] = useState<{ countries: string[]; layers: SiteLayer[] } | null>(null) // added since the last save
+  // The layers of the map (shapes grouped by their "layer"): each can be deleted at once
+  const [layers, setLayers] = useState<{ name: string; count: number }[]>([])
+  // "Add from the live map"
+  const [countries, setCountries] = useState<Country[]>([])
+  const [liveOpen, setLiveOpen] = useState(startId === null)
+  const [liveCountry, setLiveCountry] = useState('UA')
+  const [liveLayers, setLiveLayers] = useState<SiteLayer[]>(['frontlines', 'bases'])
+  const [liveBusy, setLiveBusy] = useState(false)
+  const [liveNote, setLiveNote] = useState('')
+
+  useEffect(() => {
+    fetchCountries()
+      .then((list) => {
+        setCountries(list)
+        if (list.length && !list.some((c) => c.code === 'UA')) setLiveCountry(list[0].code)
+      })
+      .catch(() => {})
+  }, [])
 
   // Warn before closing the tab with unsaved changes
   useEffect(() => {
@@ -148,6 +175,7 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
     draw.on('deselect', () => setSelected(null))
     draw.on('change', () => setDrawing(draw.getModeState() === 'drawing'))
     draw.on('history', () => {
+      refreshLayers()
       setHistory({ undo: draw.canUndo(), redo: draw.canRedo() })
       setChanged(true)
       setSelected((cur) => {
@@ -157,6 +185,69 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
     })
     drawRef.current = draw
     chooseTool(toolRef.current === 'select' ? 'select' : toolRef.current)
+    refreshLayers()
+  }
+
+  // ---------- Layers ----------
+
+  function refreshLayers() {
+    const counts = new Map<string, number>()
+    for (const f of currentFeatures()) {
+      const name = (f.properties?.layer as string | undefined) || 'Drawn by you'
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    setLayers([...counts].map(([name, count]) => ({ name, count })))
+  }
+
+  function deleteLayer(name: string) {
+    const draw = drawRef.current
+    if (!draw || !window.confirm(`Delete the layer "${name}" and its shapes from your map?`)) return
+    const inLayer = (props: Record<string, unknown> | null | undefined) => ((props?.layer as string | undefined) || 'Drawn by you') === name
+    if (selected) draw.deselectFeature(selected.id)
+    const ids = (draw.getSnapshot() as GeoJSONStoreFeatures[]).filter((f) => ['polygon', 'linestring', 'point'].includes(f.properties.mode as string) && inLayer(f.properties)).map((f) => f.id!)
+    if (ids.length) draw.removeFeatures(ids)
+    keptRef.current = keptRef.current.filter((f) => !inLayer(f.properties))
+    setSelected(null)
+    setChanged(true)
+    refreshLayers()
+    // Live map data not saved yet and now all deleted: no credit for it (saved data stays credited)
+    const kind: SiteLayer | null = name === 'Bases' ? 'bases' : name === 'Events' ? 'events' : name.startsWith('Frontlines: ') ? 'frontlines' : null
+    if (kind && !currentFeatures().some((f) => ((f.properties?.layer as string | undefined) ?? '').startsWith(kind === 'frontlines' ? 'Frontlines: ' : name))) {
+      setPendingSite((cur) => (cur ? (cur.layers.length > 1 ? { ...cur, layers: cur.layers.filter((l) => l !== kind) } : null) : cur))
+    }
+  }
+
+  // ---------- Add from the live map ----------
+
+  async function addFromLiveMap() {
+    const map = mapRef.current
+    const draw = drawRef.current
+    if (!map || !draw || !liveLayers.length) return
+    setLiveBusy(true)
+    setLiveNote('')
+    try {
+      const shapes = await liveMapShapes(liveCountry, liveLayers)
+      if (!shapes.length) {
+        setLiveNote('The live map has nothing for this choice right now.')
+        return
+      }
+      const store = toDrawFeatures(shapes, () => draw.getFeatureId())
+      const results = draw.addFeatures(store)
+      keptRef.current = [...keptRef.current, ...fromDraw(store.filter((_, i) => !results[i].valid))]
+      fitToShapes(map, { type: 'FeatureCollection', features: shapes })
+      setPendingSite((cur) => ({
+        countries: [...new Set([...(cur?.countries ?? []), liveCountry])],
+        layers: [...new Set([...(cur?.layers ?? []), ...liveLayers])],
+      }))
+      setChanged(true)
+      refreshLayers()
+      setLiveNote(`Added ${shapes.length} shapes. Change or delete them freely; the live map is credited on your map.`)
+      setLiveOpen(false)
+    } catch (err) {
+      setLiveNote(errorText(err))
+    } finally {
+      setLiveBusy(false)
+    }
   }
 
   function currentFeatures(): Feature[] {
@@ -192,6 +283,9 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
         setSavedVisibility(m.visibility)
         setSlug(m.slug)
         setHiddenByAdmin(m.hidden_by_admin)
+        setAllowCopy(m.allow_copy)
+        setBasedOn(m.based_on)
+        setSiteData(m.site_data)
         setBasemap(m.basemap)
         if (m.basemap !== 'satellite') map.setStyle(styleFor(m.basemap), { diff: false })
         await ready
@@ -281,6 +375,8 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
       zoom: Math.round(map.getZoom() * 100) / 100,
       basemap,
       visibility,
+      allow_copy: allowCopy,
+      site_data: pendingSite,
     }
     setBusy(true)
     setError('')
@@ -293,6 +389,8 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
       }
       setSlug(saved.slug)
       setSavedVisibility(saved.visibility)
+      setSiteData(saved.site_data)
+      setPendingSite(null)
       setChanged(false)
       setMessage(saved.visibility === 'draft' ? 'Saved as a draft: only you can see it.' : 'Saved and shared.')
     } catch (err) {
@@ -424,6 +522,78 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
 
             {tab === 'draw' && (
               <>
+            {/* Start from (or add) the site's live map: frontlines, bases, events */}
+            <div className={liveOpen ? 'ed-live open' : 'ed-live'}>
+              <button type="button" className="ed-live-head" onClick={() => setLiveOpen((o) => !o)} aria-expanded={liveOpen}>
+                <span className="ed-live-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" />
+                    <path d="M9 4v14M15 6v14" />
+                  </svg>
+                </span>
+                <span>
+                  <strong>Add from the live map</strong>
+                  <span className="cm-muted">Copy frontlines, bases or events, then change them</span>
+                </span>
+                <svg className="ed-live-chev" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              {liveOpen && (
+                <div className="ed-live-body">
+                  <label className="cm-field">
+                    Country
+                    <select value={liveCountry} onChange={(e) => setLiveCountry(e.target.value)}>
+                      <option value="ALL">The whole map</option>
+                      {countries.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="ed-live-layers" role="group" aria-label="Layers to copy">
+                    {(Object.keys(SITE_LAYER_LABELS) as SiteLayer[]).map((l) => (
+                      <label key={l}>
+                        <input
+                          type="checkbox"
+                          checked={liveLayers.includes(l)}
+                          onChange={(e) => setLiveLayers((cur) => (e.target.checked ? [...cur, l] : cur.filter((x) => x !== l)))}
+                        />
+                        {SITE_LAYER_LABELS[l]}
+                      </label>
+                    ))}
+                  </div>
+                  <button type="button" className="cm-btn cm-btn-primary" onClick={addFromLiveMap} disabled={liveBusy || !loaded || !liveLayers.length}>
+                    {liveBusy ? 'Copying…' : 'Add to my map'}
+                  </button>
+                  <p className="cm-hint">The live map will be credited on your map.</p>
+                </div>
+              )}
+              {liveNote && <p className="cm-hint ed-live-note">{liveNote}</p>}
+            </div>
+
+            {layers.length > 0 && (
+              <>
+                <div className="cm-section-title">Layers</div>
+                <ul className="ed-layers">
+                  {layers.map((l) => (
+                    <li key={l.name}>
+                      <span className="ed-layer-name" dir="auto">
+                        {l.name}
+                      </span>
+                      <span className="ed-layer-count">{l.count}</span>
+                      <button type="button" className="ed-icon-btn ed-layer-del" onClick={() => deleteLayer(l.name)} title={`Delete "${l.name}"`} aria-label={`Delete the layer ${l.name}`}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                        </svg>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
             <div className="cm-section-title">Tools</div>
             <div className="cm-tools">
               {TOOLS.map((t) => (
@@ -537,6 +707,7 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
                       <option value="text">Label (text only)</option>
                       <option value="fighting">Fighting</option>
                       <option value="explosion">Explosion</option>
+                      <option value="base">Base / military site</option>
                     </select>
                   </label>
                 )}
@@ -565,6 +736,17 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
                     dir="auto"
                   />
                 </label>
+                {(basedOn || siteData || pendingSite) && (
+                  <>
+                    <div className="cm-section-title">Credit</div>
+                    <Credit
+                      basedOn={basedOn}
+                      siteData={siteData || pendingSite ? { countries: [...new Set([...(siteData?.countries ?? []), ...(pendingSite?.countries ?? [])])], layers: [...new Set([...(siteData?.layers ?? []), ...(pendingSite?.layers ?? [])])], at: siteData?.at ?? new Date().toISOString() } : null}
+                      countryName={(c) => countries.find((x) => x.code === c)?.name_en ?? c}
+                    />
+                    <p className="cm-hint">Shown on your map. It stays, as the source's credit.</p>
+                  </>
+                )}
                 <label className="cm-field">
                   Description <span className="cm-muted">(optional)</span>
                   <textarea
@@ -614,6 +796,20 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
               ))}
             </div>
             {visibility !== savedVisibility && <p className="cm-hint">Click Save to apply this.</p>}
+            <label className="ed-switch">
+              <input
+                type="checkbox"
+                checked={allowCopy}
+                onChange={(e) => {
+                  setAllowCopy(e.target.checked)
+                  setChanged(true)
+                }}
+              />
+              <span>
+                <strong>Let others copy this map</strong>
+                <span className="cm-muted">They get their own copy to change, and your map is credited on it.</span>
+              </span>
+            </label>
 
             {shared && (
               <div className="cm-share">

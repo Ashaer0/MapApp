@@ -30,6 +30,7 @@ communityRoutes.delete('/my/maps/:id', requireMapper, c.deleteMine);
 
 communityRoutes.get('/maps', c.gallery);
 communityRoutes.get('/maps/:slug', c.shared);
+communityRoutes.post('/maps/:slug/copy', requireMapper, c.copyMap);
 communityRoutes.get('/mappers/:username', c.profile);
 
 communityRoutes.get('/admin/maps', requireEditor, c.adminMaps);

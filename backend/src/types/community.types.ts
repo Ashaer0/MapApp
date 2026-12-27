@@ -60,6 +60,24 @@ export interface MapSummary {
   preview: FeatureCollection | null; // a light copy of the shapes for the card's little drawing
 }
 
+// The community map a copy came from (kept as it was then, even if the original changes or is deleted)
+export interface BasedOn {
+  slug: string;
+  title: string;
+  username: string;
+  display_name: string | null;
+  at: string; // when it was copied
+}
+
+// Data copied from the site's live map
+export const SITE_LAYERS = ['frontlines', 'bases', 'events'] as const;
+export type SiteLayer = (typeof SITE_LAYERS)[number];
+export interface SiteData {
+  countries: string[]; // 'UA', … ('ALL' = the whole map)
+  layers: SiteLayer[];
+  at: string; // the last time data was copied
+}
+
 // One map with everything (the viewer and the editor)
 export interface MapFull extends MapSummary {
   geojson: FeatureCollection;
@@ -67,6 +85,10 @@ export interface MapFull extends MapSummary {
   center_lat: number | null;
   zoom: number | null;
   basemap: Basemap;
+  allow_copy: boolean;
+  based_on: BasedOn | null;
+  site_data: SiteData | null;
+  copies: number; // how many maps were copied from this one
 }
 
 export interface MapInput {
@@ -78,4 +100,6 @@ export interface MapInput {
   zoom: number | null;
   basemap: Basemap;
   visibility: Visibility;
+  allowCopy: boolean;
+  siteData: { countries: string[]; layers: SiteLayer[] } | null; // data from the live map was added in the editor (credited on the map)
 }

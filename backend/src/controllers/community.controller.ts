@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import * as auth from '../services/community.auth.service';
 import * as maps from '../services/community.maps.service';
 import * as repo from '../repositories/community.repository';
-import { BASEMAPS, VISIBILITIES, type Basemap, type MapInput, type Visibility } from '../types/community.types';
+import { BASEMAPS, SITE_LAYERS, VISIBILITIES, type Basemap, type MapInput, type SiteLayer, type Visibility } from '../types/community.types';
 import { AppError } from '../utils/AppError';
 import { readSocials } from '../utils/socials';
 import * as oauth from '../services/community.oauth.service';
@@ -182,6 +182,10 @@ function readMap(body: any): MapInput {
   const num = (v: unknown, min: number, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null);
   const visibility = VISIBILITIES.includes(body?.visibility) ? (body.visibility as Visibility) : 'draft';
   const basemap = BASEMAPS.includes(body?.basemap) ? (body.basemap as Basemap) : 'satellite';
+  // Data added from the live map in the editor: which countries and layers (credited on the map)
+  const site = body?.site_data;
+  const countries = Array.isArray(site?.countries) ? site.countries.filter((c: unknown) => typeof c === 'string' && /^([A-Z]{2}|ALL)$/.test(c)).slice(0, 50) : [];
+  const layers = Array.isArray(site?.layers) ? site.layers.filter((l: unknown) => SITE_LAYERS.includes(l as SiteLayer)) : [];
   return {
     title,
     description: description || null,
@@ -191,6 +195,8 @@ function readMap(body: any): MapInput {
     zoom: num(body?.zoom, 0, 22),
     basemap,
     visibility,
+    allowCopy: body?.allow_copy !== false,
+    siteData: countries.length && layers.length ? { countries, layers } : null,
   };
 }
 
@@ -201,6 +207,13 @@ export const createMine = wrap(async (req, res) => {
   res.status(201).json(await maps.createMap(res.locals.mapperId, readMap(req.body)));
 });
 export const updateMine = wrap(async (req, res) => res.json(await maps.updateMap(res.locals.mapperId, readId(req.params.id), readMap(req.body))));
+// POST /api/community/maps/k3Xp9QaZ2m/copy → a new draft in "My maps", crediting the original
+export const copyMap = wrap(async (req, res) => {
+  const slug = str(req.params.slug);
+  if (!/^[A-Za-z0-9]{6,16}$/.test(slug)) throw AppError.notFound('This map does not exist');
+  rateLimit(`newmap|${res.locals.mapperId}`, 30, 60 * MINUTE, 'Too many new maps at once. Try again later.');
+  res.status(201).json(await maps.copyMap(res.locals.mapperId, slug));
+});
 export const deleteMine = wrap(async (req, res) => {
   await maps.deleteMap(res.locals.mapperId, readId(req.params.id));
   res.status(204).end();
