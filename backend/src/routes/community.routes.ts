@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import * as c from '../controllers/community.controller';
 import { requireMapper } from '../utils/requireMapper';
-import { requireAdmin } from '../utils/requireAdmin';
+import { requireEditor } from '../utils/requireAdmin';
 
-// The map makers community: accounts, their maps, the public gallery and the admin's moderation
+// The map makers community: accounts, their maps, the public gallery and the team's moderation (editors and admins)
 export const communityRoutes = Router();
 
 communityRoutes.post('/auth/register', c.register);
@@ -32,7 +32,7 @@ communityRoutes.get('/maps', c.gallery);
 communityRoutes.get('/maps/:slug', c.shared);
 communityRoutes.get('/mappers/:username', c.profile);
 
-communityRoutes.get('/admin/maps', requireAdmin, c.adminMaps);
-communityRoutes.patch('/admin/maps/:id/hidden', requireAdmin, c.adminHideMap);
-communityRoutes.get('/admin/mappers', requireAdmin, c.adminMappers);
-communityRoutes.patch('/admin/mappers/:id/disabled', requireAdmin, c.adminDisableMapper);
+communityRoutes.get('/admin/maps', requireEditor, c.adminMaps);
+communityRoutes.patch('/admin/maps/:id/hidden', requireEditor, c.adminHideMap);
+communityRoutes.get('/admin/mappers', requireEditor, c.adminMappers);
+communityRoutes.patch('/admin/mappers/:id/disabled', requireEditor, c.adminDisableMapper);
