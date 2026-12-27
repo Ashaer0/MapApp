@@ -29,7 +29,7 @@ const TABS: { tab: Tab; label: string; min: Role }[] = [
   { tab: 'articles', label: 'Articles', min: 'writer' },
   { tab: 'history', label: 'History', min: 'editor' },
   { tab: 'orbat', label: 'Forces', min: 'editor' },
-  { tab: 'community', label: 'Community', min: 'admin' }, // map makers' maps and accounts: take down, switch off
+  { tab: 'community', label: 'Community', min: 'editor' }, // map makers' maps and accounts: take down, switch off
   { tab: 'ads', label: 'Ads', min: 'admin' },
   { tab: 'users', label: 'Users', min: 'admin' },
 ]

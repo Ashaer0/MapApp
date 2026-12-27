@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ALL, countryName } from '../map/filters'
 import { AdBox } from './Ads'
 
@@ -72,8 +72,17 @@ const HIDDEN_VIEWS: View[] = ['reach']
 const VIEWS = (Object.keys(LABELS) as View[]).filter((v) => !HIDDEN_VIEWS.includes(v))
 
 
-// The white panel on the left: the menu, the country, then the chosen page (news, events, weapons…)
+const FOLD_KEY = 'side_folded' // the visitor's choice, kept in this browser
+
+// The white panel on the left: the menu, the country, then the chosen page (news, events, weapons…).
+// On computers and tablets it can be folded into a narrow strip of icons, to give the map the room.
 export default function Sidebar({ view, onView, newCount, countries, country, onSelectCountry, children }: Props) {
+  const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_KEY) === '1')
+  function fold(next: boolean) {
+    setFolded(next)
+    localStorage.setItem(FOLD_KEY, next ? '1' : '0')
+  }
+
   // On phones the menu is one row that scrolls sideways: keep the open page's button in sight
   // (a link like /?tab=articles opens the last one, which is off screen)
   const activeRef = useRef<HTMLButtonElement>(null)
@@ -82,8 +91,22 @@ export default function Sidebar({ view, onView, newCount, countries, country, on
   }, [view])
 
   return (
-    <aside className={`sidebar view-${view}`}>
+    <aside className={`sidebar view-${view}${folded ? ' folded' : ''}`}>
       <nav className="side-nav" aria-label="Sections">
+        <button
+          type="button"
+          className="side-nav-item side-fold"
+          onClick={() => fold(!folded)}
+          aria-expanded={!folded}
+          title={folded ? 'Show the panel' : 'Hide the panel'}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16" />
+            <path d={folded ? 'M13 9l3 3-3 3' : 'M16 9l-3 3 3 3'} />
+          </svg>
+          {folded ? 'Show panel' : 'Hide panel'}
+        </button>
          {VIEWS.map((v) => (
           <button
             key={v}
@@ -91,7 +114,11 @@ export default function Sidebar({ view, onView, newCount, countries, country, on
             type="button"
             className={v === view ? 'side-nav-item active' : 'side-nav-item'}
             aria-current={v === view ? 'page' : undefined}
-            onClick={() => onView(v)}
+            onClick={() => {
+              if (folded) fold(false) // an icon of the folded strip opens the panel on that page
+              onView(v)
+            }}
+            title={folded ? LABELS[v] : undefined}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               {ICONS[v]}
