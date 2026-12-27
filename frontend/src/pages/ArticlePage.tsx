@@ -1,3 +1,4 @@
+import SiteHeader from '../components/SiteHeader'
 import { useEffect, useState } from 'react'
 import { articlePath, fetchArticle, fetchArticles } from '../api/articles'
 import { imageUrl, toEditorHtml } from '../api/images'
@@ -82,22 +83,17 @@ export default function ArticlePage({ id }: { id: number }) {
   const ar = lang === 'ar' ? '?lang=ar' : ''
 
   return (
-    <div className={lang === 'ar' ? 'info-page article-view article-ar' : 'info-page article-view'} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <header className="info-head article-bar">
-        <a className="info-brand" href="/" dir="ltr">
-          w3map
-        </a>
-        {/* The map icon of the side menu: this button goes back to it */}
+    <div className={lang === 'ar' ? 'info-page site-page article-view article-ar' : 'info-page site-page article-view'} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+      <SiteHeader ar={lang === 'ar'} />
+
+      <main className="article-main">
+        {/* Back to the map, on the article's country */}
         <a className="article-back" href={mapLink}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" />
-            <path d="M9 4v14M15 6v14" />
+            <path d="M15 18l-6-6 6-6" />
           </svg>
           {t.back}
         </a>
-      </header>
-
-      <main className="article-main">
         {!article && !missing && <p className="article-dateline">{t.loading}</p>}
         {missing && (
           <p className="article-missing">
