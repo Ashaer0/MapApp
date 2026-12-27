@@ -8,6 +8,13 @@ interface Props {
   onLoggedOut: () => void
 }
 
+// The role cards in the form: what each role opens in the admin menu (the backend checks the same)
+const ROLE_CARDS: { value: Role; short: string; opens: string[] }[] = [
+  { value: 'writer', short: 'Writes for the site', opens: ['News', 'Articles'] },
+  { value: 'editor', short: 'Runs the map', opens: ['Everything a writer can', 'Events and the review queue', 'Bases, frontlines, forces, weapons', 'History, map imports, community'] },
+  { value: 'admin', short: 'Runs the site', opens: ['Everything an editor can', 'Ads', 'Users and their roles'] },
+]
+
 const roleLabel = (r: Role) => ROLE_INFO.find((x) => x.value === r)?.label ?? r
 
 // A password that is easy to read out (no 0/O or 1/l), for an admin to hand to a new user
@@ -38,6 +45,7 @@ export default function UsersAdmin({ meId, onLoggedOut }: Props) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false) // the password was copied
 
   function fail(err: unknown, set: (m: string) => void) {
     if (isUnauthorized(err)) onLoggedOut()
@@ -67,6 +75,7 @@ export default function UsersAdmin({ meId, onLoggedOut }: Props) {
     setPassword(randomPassword())
     setFormError(null)
     setMessage(null)
+    setCopied(false)
   }
 
   function startEdit(u: User) {
@@ -78,6 +87,7 @@ export default function UsersAdmin({ meId, onLoggedOut }: Props) {
     setPassword('')
     setFormError(null)
     setMessage(null)
+    setCopied(false)
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -123,99 +133,184 @@ export default function UsersAdmin({ meId, onLoggedOut }: Props) {
     }
   }
 
-  // ---------- The form ----------
+  // ---------- The form: a window over the list ----------
 
-  if (editing !== null) {
-    const isNew = editing === 'new'
-    const isMe = editing === meId
-    return (
-      <div className="stack">
-        <div className="card back-row">
-          <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing(null)}>
-            ← Back to the users
-          </button>
-        </div>
-        <form className="card" onSubmit={handleSubmit}>
-          <h2>{isNew ? 'Add a user' : `Edit "${username}"`}</h2>
-
-          <div className="row">
-            <label>
-              Username (to log in)
-              <input
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                maxLength={50}
-                pattern="[A-Za-z0-9._\-]{3,50}"
-                title="3 to 50 letters, numbers, dots, dashes or underscores"
-                placeholder="sara.k"
-                required
-                disabled={!isNew}
-                autoComplete="off"
-              />
-            </label>
-            <label>
-              Name (optional)
-              <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={100} placeholder="Sara K." dir="auto" />
-            </label>
+  const isNew = editing === 'new'
+  const isMe = editing === meId
+  const taken = isNew && username.trim() !== '' && users.some((u) => u.username.toLowerCase() === username.trim().toLowerCase())
+  const nameOk = /^[A-Za-z0-9._-]{3,50}$/.test(username.trim())
+  const pwScore = Math.min(4, Math.floor(password.length / 4) + (/[A-Z]/.test(password) && /[a-z]/.test(password) ? 1 : 0) + (/\d/.test(password) ? 1 : 0) - 1)
+  const pwColor = ['#c8102e', '#e8590c', '#e8a10c', '#3f9a5f', '#1f7a4f'][Math.max(0, pwScore)]
+  const pwWord = password.length < 8 ? 'Too short: at least 8 characters' : ['Weak', 'Weak', 'Fair', 'Good', 'Strong'][Math.max(0, pwScore)]
+  const who = displayName.trim() || username.trim() || 'this user'
+  const form =
+    editing === null ? null : (
+      <div className="amodal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && setEditing(null)}>
+        <form
+          className="amodal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-form-title"
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => e.key === 'Escape' && !busy && setEditing(null)}
+        >
+          <div className="amodal-head">
+            <div className="t">
+              <h2 id="user-form-title">{isNew ? 'Add a user' : `Edit "${username}"`}</h2>
+              <p>{isNew ? 'They log in at /admin with the username and password below.' : 'Change their role or name, set a new password, or switch the account off.'}</p>
+            </div>
+            <button type="button" className="icon-btn" aria-label="Close" onClick={() => setEditing(null)}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
           </div>
 
-          <fieldset className="role-choice" disabled={isMe}>
-            <legend>Role</legend>
-            {ROLE_INFO.map((r) => (
-              <label key={r.value} className="role-option">
-                <input type="radio" name="role" value={r.value} checked={role === r.value} onChange={() => setRole(r.value)} />
-                <span>
-                  <strong>{r.label}</strong>
-                  <span className="muted"> — {r.can}</span>
+          <div className="amodal-body">
+            <div className="two">
+              <label className="ev-field">
+                <span className="row-between">
+                  Username
+                  {isNew && username.trim() !== '' && (
+                    <span className={`avail ${taken || !nameOk ? 'bad' : 'ok'}`} aria-live="polite">
+                      {taken ? '✕ Already taken' : !nameOk ? '3–50 letters, numbers, . - _' : '✓ Free'}
+                    </span>
+                  )}
                 </span>
+                <input
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  maxLength={50}
+                  pattern="[A-Za-z0-9._\-]{3,50}"
+                  title="3 to 50 letters, numbers, dots, dashes or underscores"
+                  placeholder="sara.k"
+                  required
+                  disabled={!isNew}
+                  autoComplete="off"
+                  autoFocus={isNew}
+                  aria-invalid={taken}
+                />
+                <span className="help">{isNew ? 'To log in. It cannot be changed later.' : 'It cannot be changed.'}</span>
               </label>
-            ))}
-          </fieldset>
-          {isMe && <p className="hint">You cannot change your own role. Another admin can.</p>}
-
-          <label>
-            {isNew ? 'Password' : 'New password (leave empty to keep the current one)'}
-            <div className="orbat-place-row">
-              <input
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={8}
-                maxLength={200}
-                required={isNew}
-                autoComplete="new-password"
-              />
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => setPassword(randomPassword())}>
-                Make one
-              </button>
+              <label className="ev-field">
+                <span>
+                  Name on the site <span className="help">· optional</span>
+                </span>
+                <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={100} placeholder="Sara K." dir="auto" />
+                <span className="help">Shown on what they write, instead of the username.</span>
+              </label>
             </div>
-          </label>
-          <p className="hint">At least 8 characters. Give it to the user privately; they can change it in My account. A new password logs them out everywhere.</p>
 
-          {!isNew && !isMe && (
-            <label className="bulk-check">
-              <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} />
-              Switched off (cannot log in; logged out everywhere)
-            </label>
-          )}
+            <div className="ev-field">
+              Role
+              <div className="role-cards" role="radiogroup" aria-label="Role">
+                {ROLE_CARDS.map((r) => (
+                  <button
+                    key={r.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={role === r.value}
+                    className="role-card"
+                    disabled={isMe}
+                    onClick={() => setRole(r.value)}
+                  >
+                    <strong>
+                      <span className={`role-badge role-${r.value}`}>{roleLabel(r.value)}</span>
+                    </strong>
+                    <span className="help" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {r.short}
+                    </span>
+                    <ul>
+                      {r.opens.map((o) => (
+                        <li key={o}>{o}</li>
+                      ))}
+                    </ul>
+                  </button>
+                ))}
+              </div>
+              {isMe && <span className="help">You cannot change your own role. Another admin can.</span>}
+            </div>
 
-          {formError && <p className="error">{formError}</p>}
-          <div className="row">
-            <button className="btn" type="submit" disabled={busy}>
-              {busy ? 'Saving…' : isNew ? 'Add user' : 'Save changes'}
-            </button>
-            <button className="btn btn-ghost" type="button" onClick={() => setEditing(null)}>
+            <div className="ev-field">
+              <label htmlFor="user-pw">{isNew ? 'First password' : 'New password'}</label>
+              <div className="ev-inline">
+                <input
+                  id="user-pw"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    setCopied(false)
+                  }}
+                  minLength={8}
+                  maxLength={200}
+                  required={isNew}
+                  autoComplete="new-password"
+                  placeholder={isNew ? '' : 'Leave empty to keep the current one'}
+                  style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                />
+                <button
+                  type="button"
+                  className="abtn"
+                  onClick={() => {
+                    setPassword(randomPassword())
+                    setCopied(false)
+                  }}
+                >
+                  New one
+                </button>
+                <button
+                  type="button"
+                  className="abtn"
+                  disabled={!password}
+                  onClick={() => navigator.clipboard?.writeText(password).then(() => setCopied(true), () => {})}
+                >
+                  {copied ? '✓ Copied' : 'Copy'}
+                </button>
+              </div>
+              {password && (
+                <>
+                  <div className="pw-meter" aria-hidden="true">
+                    <div style={{ width: `${password.length < 8 ? 15 : ((pwScore + 1) / 5) * 100}%`, background: password.length < 8 ? '#c8102e' : pwColor }} />
+                  </div>
+                  <span className="help">{pwWord}</span>
+                </>
+              )}
+              <span className="help">
+                Give it to them privately; they can change it in My account.{!isNew && ' A new password logs them out everywhere.'}
+              </span>
+            </div>
+
+            {!isNew && !isMe && (
+              <label className="bulk-check" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} />
+                Switched off: cannot log in, and is logged out everywhere
+              </label>
+            )}
+
+            {formError && (
+              <p className="adm-note bad" role="alert" style={{ margin: 0 }}>
+                {formError}
+              </p>
+            )}
+          </div>
+
+          <div className="amodal-foot">
+            <button className="abtn" type="button" onClick={() => setEditing(null)}>
               Cancel
+            </button>
+            <button className="abtn primary" type="submit" disabled={busy || taken || (isNew && (!nameOk || password.length < 8))}>
+              {busy ? 'Saving…' : isNew ? `Add ${who} as ${roleLabel(role)}` : 'Save changes'}
             </button>
           </div>
         </form>
       </div>
     )
-  }
 
   // ---------- The list ----------
 
   return (
     <div className="card wide">
+      {form}
       <div className="list-header">
         <h2>Users ({users.filter((u) => !u.disabled).length} active)</h2>
         <div className="list-controls">
