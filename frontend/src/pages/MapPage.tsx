@@ -29,6 +29,10 @@ import MapLegend from '../components/MapLegend'
 import TimelineBar from '../components/TimelineBar'
 import Sidebar, { type View } from '../components/Sidebar'
 import EventsFeed from '../components/EventsFeed'
+import TopBar, { type SearchHit } from '../components/TopBar'
+import NowPanel from '../components/NowPanel'
+import { agoText } from '../utils/ago'
+import EventDetail from '../components/EventDetail'
 import { AdBox } from '../components/Ads'
 import { useNews, type NewsLang } from '../hooks/useNews'
 import { MeasureControl } from '../map/Measuretool'
@@ -102,6 +106,9 @@ export default function MapPage() {
   const [timelineLoading, setTimelineLoading] = useState(START.date !== null) // a date in the address loads at once
   const [alerts, setAlerts] = useState<AlertsResponse>({ alerts: [], areas: [] })
   const [status, setStatus] = useState<string | null>('Loading events…')
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null) // when the events were last loaded ("Live · updated 2 min ago")
+  const [openEvent, setOpenEvent] = useState<MapEvent | null>(null) // the event open in the side panel
+  const [sheetUp, setSheetUp] = useState(false) // phones: the panel is pulled up over the map
 
   // What the visitor chose (reset on every visit)
   const [country, setCountry] = useState(START.country ?? ALL)
@@ -233,6 +240,7 @@ export default function MapPage() {
   async function loadEvents() {
     try {
       setEvents(await fetchEvents())
+      setUpdatedAt(Date.now())
       setStatus(null)
     } catch {
       setStatus('Could not load events — is the backend running?')
@@ -622,6 +630,8 @@ export default function MapPage() {
 
   // A page of the side panel was chosen
   function changeView(next: View) {
+    setOpenEvent(null)
+    if (next !== 'history') setSheetUp(true) // phones: a tab pulls the panel up
     if (view === 'reach' && next !== 'reach') closeTestMode()
     if (next !== 'history') setOpenStory(null) // leaving History closes the story: the live map comes back
     if (next === 'news') setNewsSeenAt(Date.now()) // the visitor has seen them now
@@ -710,6 +720,35 @@ export default function MapPage() {
     map?.flyTo({ center: [e.lng, e.lat], zoom: Math.max(map.getZoom(), 9) })
   }
 
+  // An event picked in the panel or the search: open it in the panel, and fly there
+  function openEventCard(e: MapEvent) {
+    if (view === 'reach') closeTestMode()
+    if (view === 'history') setOpenStory(null)
+    setView('events')
+    setOpenEvent(e)
+    setSheetUp(true)
+    showEvent(e)
+  }
+
+  function pickSearch(hit: SearchHit) {
+    if (hit.kind === 'country') selectCountry(hit.code)
+    else if (hit.kind === 'event') openEventCard(hit.event)
+    else if (hit.kind === 'unit') showUnit(hit.unit)
+    else map?.flyTo({ center: [hit.location.lng, hit.location.lat], zoom: Math.max(map.getZoom(), 10) })
+  }
+
+  // Events within 25 km of this one, in the 24 hours around it
+  function nearbyCount(e: MapEvent) {
+    const t = new Date(e.occurred_at).getTime()
+    const kmPerDeg = 111
+    return events.filter((o) => {
+      if (o.id === e.id || Math.abs(new Date(o.occurred_at).getTime() - t) > 12 * 3600_000) return false
+      const dx = (o.lng - e.lng) * kmPerDeg * Math.cos((e.lat * Math.PI) / 180)
+      const dy = (o.lat - e.lat) * kmPerDeg
+      return Math.hypot(dx, dy) <= 25
+    }).length
+  }
+
   function toggle(category: Category) {
     setVisible((v) => ({ ...v, [category]: !v[category] }))
   }
@@ -782,34 +821,31 @@ export default function MapPage() {
 
   // What the side panel shows under the country picker, for each page
   let page
-  if (view === 'map') {
+  const countryEvents = events.filter((e) => inCountry(e.country_code, country))
+  const frontlineNote =
+    country === ALL
+      ? null
+      : frontlineDate
+        ? `Frontlines as of ${new Date(frontlineDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Areas are approximate and change often.`
+        : 'No frontlines drawn for this country yet.'
+  if (openEvent && (view === 'events' || view === 'map')) {
+    page = <EventDetail key={openEvent.id} event={openEvent} nearby={nearbyCount(openEvent)} onBack={() => setOpenEvent(null)} />
+  } else if (view === 'map') {
     page = (
-      <>
-        <p className="side-note side-intro">
-          {country === ALL
-            ? 'Choose a country to see its frontlines.'
-            : frontlineDate
-              ? `Frontlines as of ${new Date(frontlineDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Areas are approximate and change often.`
-              : 'No frontlines drawn for this country yet.'}
-        </p>
-        <NewsPanel
-          title={newsTitle}
-          emptyText={newsEmpty}
-          news={news}
-          error={newsError}
-          loaded={newsLoaded}
-          lang={newsLang}
-          onLang={setNewsLang}
-          limit={5}
-          onShowAll={() => changeView('news')}
-        />
-      </>
+      <NowPanel
+        events={countryEvents}
+        country={country}
+        note={frontlineNote}
+        fireCount={typeCounts.fires ?? 0}
+        now={updatedAt ?? 0}
+        onPickCountry={selectCountry}
+        onPickEvent={openEventCard}
+        onAllEvents={() => changeView('events')}
+      />
     )
   } else if (view === 'events') {
-    const shown = events
-      .filter((e) => inCountry(e.country_code, country))
-      .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
-    page = <EventsFeed events={shown} onPick={showEvent} />
+    const shown = [...countryEvents].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
+    page = <EventsFeed events={shown} onPick={openEventCard} />
   } else if (view === 'forces') {
     page = <ForcesPanel units={units.filter((u) => inCountry(u.country_code, country))} allCountries={country === ALL} onPick={showUnit} />
   } else if (view === 'news') {
@@ -862,10 +898,54 @@ export default function MapPage() {
     )
   }
 
+  const dayAgo = (updatedAt ?? 0) - 24 * 3600_000
+  const todayCount = countryEvents.filter((e) => e.icon !== 'fire' && new Date(e.occurred_at).getTime() >= dayAgo).length
+  const newest = [...countryEvents].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))[0]
+  const summary = (
+    <>
+      <div className="sum-head">
+        <span className="top-live-dot" aria-hidden="true" />
+        <strong>
+          {todayCount} {todayCount === 1 ? 'event' : 'events'} in 24 hours
+        </strong>
+        <button type="button" className="side-link" onClick={() => setSheetUp(true)}>
+          See all
+        </button>
+      </div>
+      {newest && (
+        <button type="button" className="now-event sum-event" onClick={() => openEventCard(newest)}>
+          <span className="now-dot" style={{ background: newest.color ?? '#c0262d' }} aria-hidden="true" />
+          <span className="now-event-text">
+            <span className="now-event-title" dir="auto">
+              {newest.title}
+            </span>
+            <span className="now-event-meta">
+              {newest.type_name}
+              {newest.country_code && ` · ${countryName(newest.country_code)}`} · {agoText(newest.occurred_at)}
+            </span>
+          </span>
+        </button>
+      )}
+    </>
+  )
+
   return (
     // History mode hides the side panel (story-mode): the map and the history card get the screen
     <div className={historyMode ? 'app story-mode' : 'app'}>
-      <Sidebar view={view} onView={changeView} newCount={newNews} countries={countries} country={country} onSelectCountry={selectCountry}>
+      <TopBar
+        countries={countries}
+        country={country}
+        onSelectCountry={selectCountry}
+        events={events}
+        locations={locations}
+        units={units}
+        onPick={pickSearch}
+        updatedAt={updatedAt}
+        onArticles={() => changeView('articles')}
+        onHistory={() => changeView('history')}
+      />
+      <div className="app-main">
+      <Sidebar view={view} onView={changeView} newCount={newNews} summary={summary} expanded={sheetUp} onExpanded={setSheetUp}>
         {page}
       </Sidebar>
 
@@ -962,6 +1042,7 @@ export default function MapPage() {
             </Suspense>
           </div>
         )}
+      </div>
       </div>
     </div>
   )
