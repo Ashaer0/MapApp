@@ -14,8 +14,9 @@ import ArticlesAdmin from '../components/ArticlesAdmin'
 import HistoryAdmin from '../components/HistoryAdmin'
 import AdsAdmin from '../components/AdsAdmin'
 import OrbatAdmin from '../components/OrbatAdmin'
+import CommunityAdmin from '../components/CommunityAdmin'
 
-type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles' | 'history' | 'orbat' | 'ads' | 'users' | 'account'
+type Tab = 'list' | 'bases' | 'frontlines' | 'import' | 'weapons' | 'news' | 'articles' | 'history' | 'orbat' | 'community' | 'ads' | 'users' | 'account'
 
 // The tabs, in order, and the smallest role that may open each one (the backend checks the same)
 const TABS: { tab: Tab; label: string; min: Role }[] = [
@@ -28,6 +29,7 @@ const TABS: { tab: Tab; label: string; min: Role }[] = [
   { tab: 'articles', label: 'Articles', min: 'writer' },
   { tab: 'history', label: 'History', min: 'editor' },
   { tab: 'orbat', label: 'Forces', min: 'editor' },
+  { tab: 'community', label: 'Community', min: 'admin' }, // map makers' maps and accounts: take down, switch off
   { tab: 'ads', label: 'Ads', min: 'admin' },
   { tab: 'users', label: 'Users', min: 'admin' },
 ]
@@ -122,6 +124,7 @@ export default function AdminPage() {
         {tab === 'articles' && <ArticlesAdmin onLoggedOut={handleLogout} />}
         {tab === 'history' && <HistoryAdmin onLoggedOut={handleLogout} />}
         {tab === 'orbat' && <OrbatAdmin onLoggedOut={handleLogout} />}
+        {tab === 'community' && <CommunityAdmin onLoggedOut={handleLogout} />}
         {tab === 'ads' && <AdsAdmin onLoggedOut={handleLogout} />}
         {tab === 'users' && <UsersAdmin meId={me?.id ?? null} onLoggedOut={handleLogout} />}
         {tab === 'account' && role && (

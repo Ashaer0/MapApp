@@ -81,6 +81,8 @@ export async function verifyToken(token: string): Promise<UserAuth> {
   let payload: { adminId: number; tv?: number };
   try {
     payload = jwt.verify(token, getSecret()) as { adminId: number; tv?: number };
+    // A map maker's token (made with another key, but just in case) or anything else without an admin id is refused
+    if (!Number.isInteger(payload.adminId)) throw new Error('not an admin token');
   } catch {
     throw AppError.unauthorized('Please log in again');
   }
