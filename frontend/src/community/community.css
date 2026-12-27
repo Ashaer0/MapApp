@@ -906,3 +906,364 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* ---------- The shared map (/m/…), in the main page's layout: the top bar, a side panel, the map ---------- */
+.cm-viewer.vw {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.vw .site-head {
+  position: relative;
+  flex: none;
+}
+
+.vw-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.vw-panel {
+  flex: none;
+  width: 384px;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-right: 1px solid var(--line);
+  z-index: 3;
+}
+
+.vw-folded .vw-panel {
+  display: none;
+}
+
+.vw-loading {
+  padding: 20px;
+}
+
+.vw-head {
+  flex: none;
+  padding: 12px 20px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.vw-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -10px;
+}
+
+.vw-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--red);
+}
+
+.vw-head h1 {
+  margin: 2px 0 12px;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.vw-maker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink) !important;
+  text-decoration: none !important;
+}
+
+.vw-maker > span:last-child {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.vw-maker .cm-muted {
+  font-size: 12px;
+}
+
+.vw-maker:hover strong {
+  text-decoration: underline;
+}
+
+.vw-avatar {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--red);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.vw-sheet-actions {
+  display: none;
+}
+
+.vw-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vw-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+
+.vw-stats > div {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.vw-stats dt {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.vw-stats dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.vw-date {
+  margin: -6px 0 0;
+  font-size: 13px;
+}
+
+.vw-body .cm-viewer-desc {
+  margin: 0;
+  font-size: 15px;
+  color: #36404a;
+}
+
+.vw-body section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vw-body .cm-section-title {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.vw-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vw-actions .cm-hint,
+.vw-actions .cm-error {
+  margin: 0;
+}
+
+.vw-copy {
+  height: 42px;
+  width: 100%;
+  font-size: 15px;
+}
+
+.vw-copy svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.vw-layers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.vw-layers li + li {
+  border-top: 1px solid var(--line);
+}
+
+.vw-layers label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.vw-layers input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ink);
+}
+
+.vw-swatch {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 4px;
+  background: #b9c2c8;
+}
+
+.vw-swatch-base {
+  border-radius: 50%;
+  background: #2b8a3e;
+}
+
+.vw-swatch-explosion {
+  border-radius: 50%;
+  background: #f56e14;
+}
+
+.vw-swatch-fighting {
+  border-radius: 50%;
+  background: #c81e28;
+}
+
+.vw-swatch-text {
+  border-radius: 2px;
+  background: #ffffff;
+  border: 1px solid #b9c2c8;
+}
+
+.vw-layer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-own {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f6f7f8;
+  color: var(--ink) !important;
+  text-decoration: none !important;
+  font-size: 14px;
+}
+
+.vw-own:hover {
+  background: #eef0f2;
+}
+
+.vw-own .cm-muted {
+  font-size: 13px;
+}
+
+.vw-map-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.vw-map-area .cm-viewer-map {
+  position: absolute;
+  inset: 0;
+}
+
+/* Phones: the panel is a sheet at the bottom (lowered: the name, the maker, Copy and edit; pulled up: everything) */
+@media (max-width: 600px) {
+  .vw-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    border-right: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -6px 24px rgba(16, 24, 32, 0.16);
+  }
+
+  .vw-panel.up {
+    top: 48px;
+  }
+
+  .vw-folded .vw-panel {
+    display: flex;
+  }
+
+  .vw-panel .side-handle {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 22px;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .vw-panel .side-handle::before {
+    content: '';
+    display: block;
+    width: 40px;
+    height: 5px;
+    margin: 8px auto 0;
+    border-radius: 3px;
+    background: #d5dbdf;
+  }
+
+  .vw-head {
+    padding: 0 16px 14px;
+    border-bottom: 0;
+  }
+
+  .vw-head h1 {
+    font-size: 20px;
+    margin-bottom: 10px;
+  }
+
+  .vw-panel .side-fold,
+  .vw-map-area .side-unfold,
+  .vw-kicker {
+    display: none;
+  }
+
+  .vw-panel:not(.up) .vw-body {
+    display: none;
+  }
+
+  .vw-panel:not(.up) .vw-sheet-actions {
+    display: block;
+    margin-top: 12px;
+  }
+
+  .vw-panel.up .vw-head {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .vw-body {
+    padding: 14px 16px 24px;
+  }
+}
