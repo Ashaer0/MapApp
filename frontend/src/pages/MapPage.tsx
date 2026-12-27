@@ -71,6 +71,7 @@ const ALERTS_REFRESH_MS = 10_000 // siren alerts change fast
 //   /?focus=51.39,35.69 → start zoomed on that place (lng,lat): the Bases admin's "Show on map"
 //   /?country=IR        → start on that country (an article's "Back to the map")
 //   /?tab=articles  or  /articles → open the Articles page of the side panel
+//   /?tab=history       → the list of history stories
 //   /?story=12          → open that history story
 //   /?date=2025-03-12   → the map on that date (the timeline)
 const START = (() => {
@@ -83,6 +84,7 @@ const START = (() => {
     focus: focus?.length === 2 && focus.every(Number.isFinite) ? (focus as [number, number]) : null,
     country: /^[A-Z]{2}$/.test(country) ? country : null,
     articles: params.get('tab') === 'articles' || window.location.pathname === '/articles',
+    history: params.get('tab') === 'history', // the list of history stories (links from the other pages)
     story: Number.isInteger(story) && story > 0 ? story : null,
     // A past date only (today = the live map); the backend checks it is a real date
     date: /^\d{4}-\d{2}-\d{2}$/.test(date) && date < new Date().toISOString().slice(0, 10) ? date : null,
@@ -143,7 +145,7 @@ export default function MapPage() {
 
   // The page open in the side panel: Map, Events, News or Weapon reach
   // ("Weapon reach" shows the weapons and air defence boxes; leaving it clears what they drew)
-  const [view, setView] = useState<View>(START.story ? 'history' : START.articles ? 'articles' : 'map')
+  const [view, setView] = useState<View>(START.story || START.history ? 'history' : START.articles ? 'articles' : 'map')
 
   const [newsSeenAt, setNewsSeenAt] = useState(() => Date.now()) // "new" = arrived after this time
   const [defenceId, setDefenceId] = useState<number | null>(null) // the air defence system whose coverage is shown

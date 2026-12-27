@@ -1,17 +1,33 @@
 import { loggedInAs, logout } from './api'
 import { navigate, onLink } from './router'
+import SiteHeader from '../components/SiteHeader'
 
-// The top bar of every community page
+// The top bar of every community page: the site's header, with the map makers' own buttons on the right
 export default function Header({ onChange }: { onChange?: () => void }) {
   const me = loggedInAs()
+  const logOut = () => {
+    logout()
+    onChange?.()
+    navigate('/community')
+  }
   return (
-    <header className="cm-header">
-      <a className="cm-brand" href="/community" onClick={onLink}>
-        <span className="cm-logo" aria-hidden="true">◆</span> Map makers
-      </a>
-      <nav className="cm-nav">
+    <SiteHeader
+      section={{ label: 'Map makers', href: '/community', onClick: onLink }}
+      menu={
+        me ? (
+          <>
+            <a className="sh-link" href="/community/account" onClick={onLink}>
+              My account (@{me})
+            </a>
+            <button type="button" className="sh-link" onClick={logOut}>
+              Log out
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      <nav className="cm-nav" aria-label="Map makers">
         <a href="/community" onClick={onLink}>Gallery</a>
-        <a href="/" className="cm-muted-link">Live map</a>
         {me ? (
           <>
             <a href="/community/studio" onClick={onLink}>My maps</a>
@@ -20,11 +36,7 @@ export default function Header({ onChange }: { onChange?: () => void }) {
             <button
               type="button"
               className="cm-link-btn"
-              onClick={() => {
-                logout()
-                onChange?.()
-                navigate('/community')
-              }}
+              onClick={logOut}
             >
               Log out
             </button>
@@ -36,6 +48,6 @@ export default function Header({ onChange }: { onChange?: () => void }) {
           </>
         )}
       </nav>
-    </header>
+    </SiteHeader>
   )
 }
