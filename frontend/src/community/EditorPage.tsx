@@ -16,6 +16,30 @@ maplibregl.setWorkerUrl(workerUrl)
 
 type Tool = 'select' | 'area' | 'rect' | 'circle' | 'freehand' | 'line' | 'arrow' | 'text' | 'fighting' | 'explosion'
 
+// The tools' icons (24×24, drawn with lines like the main page's icons)
+const TOOL_ICONS: Record<Tool, string> = {
+  select: 'M6 3l12 9-5.5 1.2L15 19l-2.4 1.1-2.6-5.9L6 18z',
+  area: 'M12 3l8.5 6.2-3.2 10H6.7L3.5 9.2z',
+  rect: 'M4 6h16v12H4z',
+  circle: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z',
+  freehand: 'M3 17c3-6 5-9 7-6s1 7 4 5 3-9 7-10',
+  line: 'M4 19L20 5',
+  arrow: 'M4 18L18 6M11 6h7v7',
+  text: 'M5 6V4h14v2M12 4v16M9 20h6',
+  fighting: 'M12 2l2.2 6.3L20 6l-3.1 5.5L22 14l-6.1.8L16 21l-4-4.6L8 21l.1-6.2L2 14l5.1-2.5L4 6l5.8 2.3z',
+  explosion: 'M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.9 2.9M15.5 15.5l2.9 2.9M5.6 18.4l2.9-2.9M15.5 8.5l2.9-2.9',
+}
+
+function ToolIcon({ tool }: { tool: Tool }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={TOOL_ICONS[tool]} />
+    </svg>
+  )
+}
+
+type Tab = 'draw' | 'details' | 'share'
+
 const TOOLS: { tool: Tool; label: string; icon: string; mode: string; hint: string }[] = [
   { tool: 'select', label: 'Select', icon: '↖', mode: 'select', hint: 'Click a shape to change it. Drag its white corners to reshape it.' },
   { tool: 'area', label: 'Area', icon: '⬠', mode: 'polygon', hint: 'Click to add corners. Double-click (or Enter) to finish. Esc cancels.' },
@@ -72,6 +96,8 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [panelOpen, setPanelOpen] = useState(true)
+  const [tab, setTab] = useState<Tab>('draw')
+  const [sheetUp, setSheetUp] = useState(false) // phones: the panel pulled up
 
   // Warn before closing the tab with unsaved changes
   useEffect(() => {
@@ -115,7 +141,10 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
       chooseTool('select')
       draw.selectFeature(id)
     })
-    draw.on('select', (id) => setSelected({ id, props: { ...draw.getSnapshotFeature(id)?.properties } }))
+    draw.on('select', (id) => {
+      setSelected({ id, props: { ...draw.getSnapshotFeature(id)?.properties } })
+      setTab('draw')
+    })
     draw.on('deselect', () => setSelected(null))
     draw.on('change', () => setDrawing(draw.getModeState() === 'drawing'))
     draw.on('history', () => {
@@ -238,6 +267,8 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
     if (!title.trim()) {
       setError('Give the map a title first.')
       setPanelOpen(true)
+      setTab('details')
+      setSheetUp(true)
       return
     }
     const c = map.getCenter()
@@ -284,70 +315,136 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
   const hint = selected ? 'Change the shape below, or drag its corners on the map.' : TOOLS.find((t) => t.tool === tool)!.hint
   const shared = slug && savedVisibility !== 'draft'
 
-  return (
-    <div className="cm-editor">
-      <div ref={boxRef} className="cm-editor-map" />
+  const status = busy ? 'Saving…' : !loaded ? 'Loading…' : changed || mapId === null ? 'Not saved' : 'All changes saved'
+  const VIS_LABEL: Record<Visibility, string> = { draft: 'Draft', unlisted: 'Link only', public: 'Public' }
 
-      <aside className={panelOpen ? 'cm-editor-panel' : 'cm-editor-panel folded'}>
-        <div className="cm-editor-top">
-          <button type="button" className="cm-link-btn" onClick={leave}>
-            ← My maps
+  return (
+    <div className={panelOpen ? 'cm-editor ed' : 'cm-editor ed ed-folded'}>
+      {/* The top bar: back to My maps, the map's name and state, undo / redo, save */}
+      <header className="ed-bar">
+        <button type="button" className="ed-back" onClick={leave} title="My maps">
+          <span className="top-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+              <circle cx="12" cy="9.5" r="2.5" />
+            </svg>
+          </span>
+          <span className="ed-back-text">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+            My maps
+          </span>
+        </button>
+        <span className="ed-sep" aria-hidden="true" />
+        <input
+          className="ed-title"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value)
+            setChanged(true)
+          }}
+          maxLength={120}
+          placeholder="Untitled map"
+          aria-label="Map title"
+          dir="auto"
+        />
+        <span className={`ed-vis ed-vis-${savedVisibility}`}>{VIS_LABEL[savedVisibility]}</span>
+        <span className={changed || mapId === null ? 'ed-status ed-unsaved' : 'ed-status'}>{status}</span>
+        <span className="ed-gap" />
+        <div className="ed-history">
+          <button type="button" className="ed-icon-btn" disabled={!history.undo} onClick={() => drawRef.current?.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+            </svg>
           </button>
-          <button type="button" className="cm-link-btn" onClick={() => setPanelOpen(!panelOpen)}>
-            {panelOpen ? 'Hide panel' : 'Panel'}
+          <button type="button" className="ed-icon-btn" disabled={!history.redo} onClick={() => drawRef.current?.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />
+            </svg>
           </button>
         </div>
+        {shared && (
+          <button
+            type="button"
+            className="cm-btn ed-share-btn"
+            onClick={() => {
+              setPanelOpen(true)
+              setTab('share')
+              setSheetUp(true)
+            }}
+          >
+            Share
+          </button>
+        )}
+        <button type="button" className="cm-btn cm-btn-primary ed-save" onClick={save} disabled={busy || !loaded}>
+          {busy ? 'Saving…' : changed || mapId === null ? 'Save' : 'Saved ✓'}
+        </button>
+      </header>
 
-        {panelOpen && (
-          <div className="cm-editor-body">
+      <div className="ed-main">
+        <aside className={sheetUp ? 'ed-panel up' : 'ed-panel'} aria-label="Map editor">
+          <button type="button" className="side-handle" aria-label={sheetUp ? 'Lower the panel' : 'Pull up the panel'} onClick={() => setSheetUp((u) => !u)}>
+            <span />
+          </button>
+          <nav className="side-tabs" aria-label="Editor">
+            {(
+              [
+                ['draw', 'Draw'],
+                ['details', 'Details'],
+                ['share', 'Share'],
+              ] as const
+            ).map(([t, label]) => (
+              <button
+                key={t}
+                type="button"
+                className={tab === t ? 'side-tab active' : 'side-tab'}
+                aria-current={tab === t ? 'page' : undefined}
+                onClick={() => {
+                  setTab(t)
+                  setSheetUp(true)
+                }}
+              >
+                {label}
+              </button>
+            ))}
+            <button type="button" className="side-fold" onClick={() => setPanelOpen(false)} title="Hide panel" aria-label="Hide panel">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16M15 10l-2 2 2 2" />
+              </svg>
+            </button>
+          </nav>
+
+          <div className="ed-body">
             {!loaded && !error && <p className="cm-muted">Loading…</p>}
+            {hiddenByAdmin && <p className="cm-error">An admin took this map down: only you can see it.</p>}
+            {error && <p className="cm-error">{error}</p>}
+            {message && <p className="cm-success">{message}</p>}
 
-            <label className="cm-field">
-              Title
-              <input
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value)
-                  setChanged(true)
-                }}
-                maxLength={120}
-                placeholder="e.g. The battle of …, 2026"
-                dir="auto"
-              />
-            </label>
-            <label className="cm-field">
-              Description <span className="cm-muted">(optional)</span>
-              <textarea
-                value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value)
-                  setChanged(true)
-                }}
-                maxLength={5000}
-                rows={2}
-                dir="auto"
-              />
-            </label>
-
-            <div className="cm-section-title">Draw</div>
+            {tab === 'draw' && (
+              <>
+            <div className="cm-section-title">Tools</div>
             <div className="cm-tools">
               {TOOLS.map((t) => (
                 <button key={t.tool} type="button" className={tool === t.tool ? 'cm-tool active' : 'cm-tool'} onClick={() => chooseTool(t.tool)} title={t.label}>
-                  <span className="cm-tool-icon" aria-hidden="true">
-                    {t.icon}
+                  <span className="cm-tool-icon">
+                    <ToolIcon tool={t.tool} />
                   </span>
                   {t.label}
                 </button>
               ))}
             </div>
+            <div className="cm-section-title">Colour</div>
             <div className="cm-colors" role="group" aria-label="Color">
               {COLORS.map((c) => (
                 <button key={c} type="button" className={color === c ? 'cm-color active' : 'cm-color'} style={{ background: c }} onClick={() => pickColor(c)} aria-label={`Color ${c}`} />
               ))}
             </div>
             <p className="cm-hint">{hint}</p>
+            {drawing && (
             <div className="cm-row">
-              {drawing && (
+              {(
                 <>
                   <button type="button" className="cm-btn cm-btn-small" onClick={() => mapRef.current && finishDrawing(mapRef.current)}>
                     Finish
@@ -357,15 +454,10 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
                   </button>
                 </>
               )}
-              <button type="button" className="cm-btn cm-btn-small" disabled={!history.undo} onClick={() => drawRef.current?.undo()} title="Ctrl+Z">
-                ↶ Undo
-              </button>
-              <button type="button" className="cm-btn cm-btn-small" disabled={!history.redo} onClick={() => drawRef.current?.redo()} title="Ctrl+Y">
-                ↷ Redo
-              </button>
             </div>
+            )}
 
-            {selected && (
+            {selected ? (
               <div className="cm-selected">
                 <div className="cm-section-title">
                   {p.mode === 'polygon' ? 'Area' : p.mode === 'linestring' ? 'Line' : p.icon === 'text' ? 'Label' : 'Marker'}
@@ -452,8 +544,40 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
                   Delete this shape
                 </button>
               </div>
+            ) : (
+              <p className="cm-hint ed-empty">Click a shape on the map to change its name, colour and style.</p>
+            )}
+              </>
             )}
 
+            {tab === 'details' && (
+              <>
+                <label className="cm-field">
+                  Title
+                  <input
+                    value={title}
+                    onChange={(e) => {
+                      setTitle(e.target.value)
+                      setChanged(true)
+                    }}
+                    maxLength={120}
+                    placeholder="e.g. The battle of …, 2026"
+                    dir="auto"
+                  />
+                </label>
+                <label className="cm-field">
+                  Description <span className="cm-muted">(optional)</span>
+                  <textarea
+                    value={description}
+                    onChange={(e) => {
+                      setDescription(e.target.value)
+                      setChanged(true)
+                    }}
+                    maxLength={5000}
+                    rows={4}
+                    dir="auto"
+                  />
+                </label>
             <div className="cm-section-title">Map</div>
             <div className="cm-segment" role="group" aria-label="Background">
               {(['satellite', 'streets'] as const).map((b) => (
@@ -463,6 +587,12 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
               ))}
             </div>
 
+            <p className="cm-hint">The map opens where you are looking now when you save.</p>
+              </>
+            )}
+
+            {tab === 'share' && (
+              <>
             <div className="cm-section-title">Who can see it</div>
             <div className="cm-visibility">
               {VISIBILITY.map((v) => (
@@ -483,15 +613,7 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
                 </label>
               ))}
             </div>
-            <p className="cm-hint">The map opens where you are looking now when you save.</p>
-
-            {hiddenByAdmin && <p className="cm-error">An admin took this map down: only you can see it.</p>}
-            {error && <p className="cm-error">{error}</p>}
-            {message && <p className="cm-success">{message}</p>}
-
-            <button type="button" className="cm-btn cm-btn-primary cm-wide" onClick={save} disabled={busy || !loaded}>
-              {busy ? 'Saving…' : changed || mapId === null ? 'Save' : 'Saved ✓'}
-            </button>
+            {visibility !== savedVisibility && <p className="cm-hint">Click Save to apply this.</p>}
 
             {shared && (
               <div className="cm-share">
@@ -503,9 +625,31 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
                 </a>
               </div>
             )}
+            {!shared && <p className="cm-hint">Choose Link only or Public and save: the link to share appears here.</p>}
+              </>
+            )}
           </div>
-        )}
-      </aside>
+        </aside>
+
+        <div className="ed-map-area">
+          <div ref={boxRef} className="cm-editor-map" />
+          {!panelOpen && (
+            <button type="button" className="side-unfold ed-unfold" onClick={() => setPanelOpen(true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16M13 10l2 2-2 2" />
+              </svg>
+              Show panel
+            </button>
+          )}
+          {/* The tool in use and what to do, over the map */}
+          {tool !== 'select' && (
+            <div className="ed-tip" role="status">
+              <strong>{TOOLS.find((t) => t.tool === tool)!.label}</strong> {hint}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
