@@ -1,0 +1,500 @@
+/* admin-sections.css: The remaining admin sections (Bases, Forces, Weapons, History, Import map, News, Articles,
+   Community, Ads, Users, Account) in the look of the new screens (Events, Frontlines).
+   Everything here is inside .sec, the content area of those sections: the new screens are not touched. */
+
+/* ---------- The page ---------- */
+.admin-page .admin-shell .admin-content.sec {
+  display: block;
+  padding: 28px 28px 56px;
+}
+.sec > .card,
+.sec > .stack,
+.sec > .stack > .card,
+.sec > div > .card {
+  max-width: 1280px;
+}
+.sec .stack {
+  align-items: stretch;
+  gap: 18px;
+}
+
+/* A section's main box: white, wide, roomy */
+.sec .card {
+  width: 100%;
+  max-width: 1280px;
+  box-sizing: border-box;
+  padding: 24px;
+  gap: 16px;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 32, 0.04);
+}
+/* Forms keep a readable width */
+.sec .card.narrow,
+.sec form.card.narrow {
+  max-width: 560px;
+}
+.sec form.card:not(.wide) {
+  max-width: 860px;
+}
+
+/* Titles: the first title of a section is the page title */
+.sec .card h2 {
+  font-size: 20px;
+  line-height: 1.25;
+}
+.sec > .card:first-child > h2:first-child,
+.sec > .card:first-child > .list-header h2,
+.sec > .stack > .card:first-child > h2:first-child,
+.sec > .stack > .card:first-child > .list-header h2 {
+  font-size: 24px;
+}
+.sec .card h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.sec .list-header {
+  gap: 12px 16px;
+  align-items: center;
+}
+.sec .list-header h2 {
+  flex: 1 1 auto;
+}
+.sec .list-controls {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sec .muted:not(td):not(span) {
+  margin: -6px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.sec .hint,
+.sec .field-note {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* ---------- Fields ---------- */
+.sec .card label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.sec .card input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']):not([type='file']),
+.sec .card select,
+.sec .card textarea {
+  min-height: 38px;
+  padding: 8px 11px;
+  font-size: 14px;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+}
+.sec .card textarea {
+  line-height: 1.5;
+}
+.sec .card input:focus,
+.sec .card select:focus,
+.sec .card textarea:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(29, 35, 41, 0.12);
+}
+.sec .card input[type='date'],
+.sec .card input[type='datetime-local'] {
+  color-scheme: light;
+}
+.sec .card input[type='file'] {
+  padding: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 14px;
+}
+.sec .card input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ink);
+}
+.sec .list-controls input,
+.sec .list-controls select,
+.sec .filter-bar input,
+.sec .filter-bar select {
+  height: 36px;
+  min-height: 36px;
+}
+
+/* ---------- Buttons (the old .btn ones look like the new .abtn ones) ---------- */
+.sec .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sec .btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.sec .btn-small {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.sec .btn-ghost {
+  border-color: #d5dbdf;
+  background: #fff;
+  color: var(--text);
+  font-weight: 500;
+}
+.sec .btn-ghost:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--text);
+}
+.sec .btn-danger {
+  border-color: #f1b3bd;
+  background: #fff;
+  color: #a50d26;
+  font-weight: 500;
+}
+.sec .btn-danger:hover:not(:disabled) {
+  background: #fdecee;
+}
+.sec .link-button {
+  color: #1864ab;
+}
+.sec .link-button:hover {
+  color: #0b4a85;
+}
+
+/* ---------- Tables ---------- */
+.sec .base-table-wrap {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-x: auto;
+}
+.sec .base-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+.sec .base-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  background: #fafbfc;
+}
+.sec .base-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #eef0f2;
+}
+.sec .base-table tr:last-child td {
+  border-bottom: 0;
+}
+.sec .base-table tbody tr:hover td {
+  background: #f9fafb;
+}
+.sec .base-table .col-actions .btn + .btn,
+.sec .base-table .col-actions .btn + a,
+.sec .base-table .col-actions a + .btn {
+  margin-left: 6px;
+}
+.sec .row-sub {
+  font-size: 12px;
+}
+.sec .pager {
+  padding: 10px 2px 0;
+}
+
+/* ---------- Tabs, bars, labels ---------- */
+.sec .status-tabs {
+  gap: 4px;
+}
+.sec .status-tab {
+  height: 38px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.sec .status-tab.active {
+  font-weight: 600;
+}
+.sec .bulk-bar {
+  padding: 8px 10px 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sec .bulk-bar .btn-ghost {
+  background: transparent;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.sec .bulk-bar .btn-danger {
+  background: #fff;
+}
+.sec .pill-warn {
+  background: #fff3db;
+  color: #8a5300;
+  font-weight: 600;
+}
+.sec .pill-muted {
+  background: #eef0f2;
+  color: var(--muted);
+}
+.sec .error,
+.sec .success {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.sec .error {
+  background: #fdecee;
+  color: #a50d26;
+}
+.sec .success {
+  background: #e7f5ee;
+  color: #1f6a43;
+}
+
+/* ---------- Small screens ---------- */
+@media (max-width: 860px) {
+  .admin-page .admin-shell .admin-content.sec {
+    padding: 18px 12px 40px;
+  }
+  .sec .card {
+    padding: 16px;
+  }
+}
+
+/* ---------- "← Back to …": a plain link above the form, not a box ---------- */
+.sec .card.back-row {
+  padding: 0;
+  margin-bottom: -6px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.sec .card.back-row .btn {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.sec .card.back-row .btn:hover {
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* ---------- Form buttons: their own width, not stretched across the form ---------- */
+.sec form .row:has(> .btn:only-child),
+.sec form .row:has(> .btn + .btn) {
+  justify-content: flex-start;
+}
+.sec form .row > .btn,
+.sec .form-actions > .btn {
+  flex: 0 0 auto;
+  min-width: 110px;
+}
+/* The save buttons stay in view at the bottom of long forms */
+.sec form.card > .row:last-child:has(> .btn),
+.sec form.card > .form-actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 12px 12px;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+/* ---------- Forces: a unit's buttons show on hover / focus, so the tree reads easily ---------- */
+.sec .orbat-row {
+  padding: 5px 6px;
+  border-bottom: 1px solid #eef0f2;
+  border-radius: 6px;
+}
+.sec .orbat-row:hover {
+  background: #f6f7f9;
+}
+@media (hover: hover) {
+  .sec .orbat-row .orbat-row-actions {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .sec .orbat-row:hover .orbat-row-actions,
+  .sec .orbat-row:focus-within .orbat-row-actions {
+    opacity: 1;
+  }
+}
+
+/* ---------- Ads: Active / Off is a switch ---------- */
+.sec .ad-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.sec .ad-status::before {
+  content: '';
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: #cfd5da;
+  box-shadow: inset 0 0 0 2px #cfd5da;
+  transition: background 0.15s;
+  flex: none;
+  background-image: radial-gradient(circle at 9px 9px, #fff 6px, transparent 6.5px);
+}
+.sec .ad-status.on {
+  background: none;
+  color: #1f6a43;
+}
+.sec .ad-status.on::before {
+  background-color: #1f7a4f;
+  box-shadow: inset 0 0 0 2px #1f7a4f;
+  background-image: radial-gradient(circle at 23px 9px, #fff 6px, transparent 6.5px);
+}
+.sec .row-off td {
+  color: var(--muted);
+}
+
+/* ---------- Users: initials circle, roles legend as small cards ---------- */
+.sec .user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sec .user-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex: none;
+}
+.sec .user-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sec .users-table tr.off td {
+  color: var(--muted);
+}
+.sec .users-table tr.off .user-avatar {
+  opacity: 0.5;
+}
+.sec .role-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.sec .role-legend li {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  line-height: 1.45;
+}
+.sec .role-legend li .role-badge {
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+/* ---------- Import map: the three steps ---------- */
+.sec .imp-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+  font-size: 14px;
+  color: var(--muted);
+}
+.sec .imp-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sec .imp-steps .n {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--line-strong);
+  font-size: 12px;
+  font-weight: 700;
+}
+.sec .imp-steps li.now {
+  color: var(--text);
+  font-weight: 600;
+}
+.sec .imp-steps li.now .n {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.sec .imp-steps li.done .n {
+  border-color: #1f7a4f;
+  background: #1f7a4f;
+  color: #fff;
+}
+
+/* Narrow forms (My account) stay narrow: after the wider form rule above */
+.sec .card.narrow,
+.sec form.card.narrow {
+  max-width: 560px;
+}
+
+/* Phones: number tiles two per row; wide tables scroll sideways instead of squeezing */
+@media (max-width: 860px) {
+  .sec .dash-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .sec .dash-kpi {
+    padding: 12px 14px;
+  }
+  .sec .dash-kpi .v {
+    font-size: 22px;
+  }
+  .sec .base-table {
+    display: block;
+    overflow-x: auto;
+  }
+  .sec .base-table th,
+  .sec .base-table td {
+    white-space: nowrap;
+  }
+}

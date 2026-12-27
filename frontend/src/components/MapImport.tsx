@@ -374,6 +374,19 @@ export default function MapImport({ onLoggedOut }: Props) {
         Nothing is saved until you click Import.
       </p>
 
+      {/* Where the admin is: 1 read the file, 2 check what was found, 3 imported */}
+      <ol className="imp-steps" aria-label="Steps">
+        {['Read the file', 'Check what was found', 'Imported'].map((label, i) => {
+          const at = result ? 2 : preview ? 1 : 0
+          return (
+            <li key={label} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
+              <span className="n">{i < at ? '✓' : i + 1}</span>
+              {label}
+            </li>
+          )
+        })}
+      </ol>
+
       <label>
         File
         <input

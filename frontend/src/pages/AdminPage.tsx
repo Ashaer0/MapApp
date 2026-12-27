@@ -20,6 +20,7 @@ import Dashboard from '../components/admin/Dashboard'
 import ReviewQueue from '../components/admin/ReviewQueue'
 import CommandPalette, { type Command } from '../components/admin/CommandPalette'
 import '../styles/admin-shell.css'
+import '../styles/admin-sections.css'
 
 type Tab =
   | 'dashboard'
@@ -258,7 +259,7 @@ export default function AdminPage() {
           </div>
         </aside>
 
-        <main ref={mainRef} tabIndex={-1} className={FULL.includes(tab) ? 'admin-content full' : 'admin-content'} style={{ outline: 'none' }}>
+        <main ref={mainRef} tabIndex={-1} className={FULL.includes(tab) ? 'admin-content full' : 'admin-content sec'} style={{ outline: 'none' }}>
           {tab === 'dashboard' && <Dashboard name={name} role={role} onLoggedOut={handleLogout} onOpenEvent={showEvent} onGo={(t) => go(t)} />}
           {tab === 'review' && <ReviewQueue onLoggedOut={handleLogout} onEdit={(id) => showEvent(id)} onBack={() => go('list')} onUnverifiedCount={setUnverified} />}
           {tab === 'list' && (
