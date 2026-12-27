@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { findRecent } from '../repositories/landFires.repository';
 import { MAX_HOURS } from '../config/landFires';
 
-// GET /api/fires?hours=48 → the fires on land seen by satellite in the last 48 hours, as GeoJSON points.
+// GET /api/fires → the fire hotspots on land seen by satellite in the last 24 hours (?hours=1…24 for fewer), as GeoJSON points.
 // Kept in memory for 5 minutes (FIRMS adds new passes only every few hours, and the list can be long).
 export const firesRoutes = Router();
 
@@ -12,7 +12,7 @@ const KEEP_MS = 5 * 60 * 1000;
 firesRoutes.get('/', async (req, res, next) => {
   try {
     const asked = Number(req.query.hours);
-    const hours = Number.isFinite(asked) ? Math.min(Math.max(Math.round(asked), 1), MAX_HOURS) : 48;
+    const hours = Number.isFinite(asked) ? Math.min(Math.max(Math.round(asked), 1), MAX_HOURS) : MAX_HOURS;
     let hit = cache.get(hours);
     if (!hit || Date.now() - hit.at > KEEP_MS) {
       const rows = await findRecent(hours);

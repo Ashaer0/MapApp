@@ -132,7 +132,7 @@ export default function MapPage() {
 
   const [weapons, setWeapons] = useState<Weapon[]>([])
   const [units, setUnits] = useState<OrbatUnit[]>([]) // military units (ORBAT)
-  const [landFires, setLandFires] = useState<LandFires['features']>([]) // fire hotspots on land (last 48 h)
+  const [landFires, setLandFires] = useState<LandFires['features']>([]) // fire hotspots on land (last 24 h, like the ones at sea)
 
   // The page open in the side panel: Map, Events, News or Weapon reach
   // ("Weapon reach" shows the weapons and air defence boxes; leaving it clears what they drew)
@@ -255,7 +255,7 @@ export default function MapPage() {
   // Fires on land seen by satellite: now and every 10 minutes (FIRMS adds a pass only every few hours)
   useEffect(() => {
     const load = () =>
-      fetchLandFires(48)
+      fetchLandFires(24)
         .then((fc) => setLandFires(fc.features))
         .catch((err) => console.error('Could not load satellite fires', err))
     load()
@@ -421,7 +421,7 @@ export default function MapPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, units, country, hiddenSides, visible.units, historyMode, timelineDate])
 
-  // Fire hotspots on land: right country, the "Fire hotspots" switch on (the same switch as the ones at sea). Not on a past date (they are only the last 48 hours).
+  // Fire hotspots on land: right country, the "Fire hotspots" switch on (the same switch as the ones at sea). Not on a past date (they are only the last 24 hours).
   useEffect(() => {
     if (!map) return
     const shown = historyMode || timelineDate || !visible.fires ? [] : landFires.filter((f) => inCountry(f.properties.country, country))

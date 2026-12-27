@@ -1,4 +1,4 @@
--- Fires on land seen by satellite (NASA FIRMS): every hot spot inside a country the site covers, for 8 days.
+-- Fires on land seen by satellite (NASA FIRMS): every hot spot inside a country the site covers. Shown 24 hours, kept 8 days (to find gas flares).
 -- Filled every 30 minutes by src/listeners/landFires.ts (needs FIRMS_MAP_KEY, the same key as the sea fires).
 -- Run once, before restarting the backend:  psql ... -f sql/land-fires.sql   (safe to run twice)
 -- Needs the country_borders table (npm run import:borders).

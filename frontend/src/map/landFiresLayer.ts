@@ -1,5 +1,5 @@
-// Fire hotspots on land, seen by satellite (NASA FIRMS): small dots, bright yellow-orange when new and dark red when a day
-// or two old, a bit bigger for a stronger fire. Clicking one tells when and which satellite saw it.
+// Fire hotspots on land, seen by satellite (NASA FIRMS): small dots, bright yellow-orange when new and dark red when almost a day
+// old (they stay on the map 24 hours), a bit bigger for a stronger fire. Clicking one tells when and which satellite saw it.
 import * as maplibregl from 'maplibre-gl'
 import type { Feature } from 'geojson'
 import { buildPopup } from './popup'
@@ -12,7 +12,7 @@ export const LAND_FIRE_LAYERS = ['land-fires-glow', 'land-fires']
 export function setupLandFireLayers(map: maplibregl.Map) {
   map.addSource(SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
   // Hours since the satellite saw it → color: new = yellow-orange, 1 day = orange-red, 2 days = dark red
-  const color: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['get', 'age'], 0, '#ffd23f', 6, '#ff8c1a', 24, '#e0341b', 48, '#8f1d12']
+  const color: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['get', 'age'], 0, '#ffd23f', 4, '#ff8c1a', 12, '#e0341b', 24, '#8f1d12']
   // Fire power (MW) → size, grows with the zoom
   const size = (k: number): maplibregl.ExpressionSpecification => [
     'interpolate', ['linear'], ['zoom'],
@@ -23,7 +23,7 @@ export function setupLandFireLayers(map: maplibregl.Map) {
     id: 'land-fires-glow',
     type: 'circle',
     source: SOURCE,
-    paint: { 'circle-color': color, 'circle-radius': size(2.6), 'circle-blur': 1, 'circle-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 0.55, 48, 0.15] },
+    paint: { 'circle-color': color, 'circle-radius': size(2.6), 'circle-blur': 1, 'circle-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 0.55, 24, 0.15] },
   })
   map.addLayer({
     id: 'land-fires',
@@ -60,8 +60,7 @@ export function setupLandFireLayers(map: maplibregl.Map) {
 function ago(at: Date): string {
   const h = Math.max(0, Math.round((Date.now() - at.getTime()) / 3_600_000))
   if (h < 1) return 'less than an hour ago'
-  if (h < 48) return `${h} hour${h === 1 ? '' : 's'} ago`
-  return `${Math.round(h / 24)} days ago`
+  return `${h} hour${h === 1 ? '' : 's'} ago`
 }
 
 // Puts these fires on the map (their age in hours is worked out now, for the colors)

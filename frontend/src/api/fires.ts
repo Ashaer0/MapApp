@@ -12,7 +12,7 @@ export interface LandFireProps {
 
 export type LandFires = FeatureCollection<Point, LandFireProps>
 
-export async function fetchLandFires(hours = 48): Promise<LandFires> {
+export async function fetchLandFires(hours = 24): Promise<LandFires> {
   const { data } = await api.get<LandFires>('/fires', { params: { hours } })
   return data
 }

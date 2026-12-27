@@ -31,4 +31,5 @@ export const STEADY_DAYS = 3;
 export const STEADY_WINDOW_DAYS = 7;
 export const CELL_DEGREES = 0.02;
 
-export const MAX_HOURS = 72; // the most the map can ask for (GET /api/fires?hours=…)
+export const MAX_HOURS = 24; // a hotspot stays on the map this long, like the ones at sea (GET /api/fires)
+// (they are kept KEEP_DAYS in the database anyway: the gas-flare check needs a week)
