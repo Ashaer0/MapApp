@@ -73,3 +73,11 @@ CREATE TABLE IF NOT EXISTS community_maps (
 );
 CREATE INDEX IF NOT EXISTS idx_community_maps_mapper ON community_maps (mapper_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_community_maps_gallery ON community_maps (published_at DESC) WHERE visibility = 'public' AND NOT hidden_by_admin;
+
+-- Copying maps (اقتباس): a map maker can copy a shared map, or data from the live map, and change it freely.
+-- The source is always credited on the copy, and kept even if the original is changed or deleted.
+ALTER TABLE community_maps ADD COLUMN IF NOT EXISTS allow_copy  boolean NOT NULL DEFAULT true; -- the maker lets others copy it
+ALTER TABLE community_maps ADD COLUMN IF NOT EXISTS copied_from integer REFERENCES community_maps(id) ON DELETE SET NULL; -- for "copied N times"
+ALTER TABLE community_maps ADD COLUMN IF NOT EXISTS based_on    jsonb;   -- the community map it was copied from: {slug, title, username, display_name, at}
+ALTER TABLE community_maps ADD COLUMN IF NOT EXISTS site_data   jsonb;   -- data copied from the live map: {countries: [...], layers: [...], at}
+CREATE INDEX IF NOT EXISTS idx_community_maps_copied_from ON community_maps (copied_from) WHERE copied_from IS NOT NULL;

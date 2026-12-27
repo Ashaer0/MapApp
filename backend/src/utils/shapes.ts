@@ -5,7 +5,7 @@ import type { Feature, Geometry, Position } from 'geojson';
 import { AppError } from './AppError';
 
 // The icons the map knows. 'text' = no icon, only the name written on the map.
-export const ICONS = ['fighting', 'explosion', 'text'];
+export const ICONS = ['fighting', 'explosion', 'text', 'base']; // base: a military site (copied from the live map's bases)
 
 const MAX_SHAPES = 5000;
 const MAX_POINTS = 200_000; // all coordinates together
@@ -124,6 +124,7 @@ function cleanProperties(p: Record<string, unknown>, geometry: Geometry) {
     ...(fileIconId !== null && { iconId: fileIconId }),
     name: cleanText(p.name)?.slice(0, 200) ?? null,
     description: cleanText(p.description)?.slice(0, 2000) ?? null,
+    layer: cleanText(p.layer)?.slice(0, 80) ?? null, // the layer it belongs to in a community map, e.g. "Bases" (the editor can delete a layer at once)
     stroke: readColor(p.stroke),
     'stroke-width': readNumber(p['stroke-width'], isLine ? 0.5 : 0, 20), // areas may have no border (0); lines need at least 0.5
     'stroke-opacity': readNumber(p['stroke-opacity'], 0, 1),

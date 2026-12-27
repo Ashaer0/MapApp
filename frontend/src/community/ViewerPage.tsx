@@ -4,9 +4,12 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection } from 'geojson'
 import { setupShapeLayers, showShapes } from '../map/shapesLayer'
-import { errorText, fetchSharedMap, loggedInAs, type MapFull } from './api'
+import { copyMap, errorText, fetchSharedMap, loggedInAs, type MapFull } from './api'
+import Credit from './Credit'
+import { fetchCountries } from '../api/countries'
+import type { Country } from '../types/countries'
 import { ShareButtons } from './Social'
-import { onLink } from './router'
+import { navigate, onLink } from './router'
 import { fitToShapes, styleFor } from './mapStyles'
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -17,6 +20,32 @@ export default function ViewerPage({ slug }: { slug: string }) {
   const [data, setData] = useState<MapFull | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(() => window.innerWidth > 600)
+  const [copying, setCopying] = useState(false)
+  const [countries, setCountries] = useState<Country[]>([]) // for the credit's country names
+  useEffect(() => {
+    fetchCountries()
+      .then(setCountries)
+      .catch(() => {})
+  }, [])
+  const [copyError, setCopyError] = useState('')
+
+  // Copy and edit (اقتباس): a new draft in "My maps" that credits this map. Logged out: log in first, then come back here.
+  async function copy() {
+    if (!data) return
+    if (!loggedInAs()) {
+      navigate(`/community/login?next=${encodeURIComponent(`/m/${data.slug}`)}`)
+      return
+    }
+    setCopying(true)
+    setCopyError('')
+    try {
+      const mine = await copyMap(data.slug)
+      navigate(`/community/studio/${mine.id}`)
+    } catch (err) {
+      setCopyError(errorText(err))
+      setCopying(false)
+    }
+  }
 
   useEffect(() => {
     fetchSharedMap(slug)
@@ -83,6 +112,7 @@ export default function ViewerPage({ slug }: { slug: string }) {
                   {data.display_name || data.username}
                 </a>{' '}
                 · {data.views} views
+                {data.copies > 0 && ` · copied ${data.copies} ${data.copies === 1 ? 'time' : 'times'}`}
                 {data.published_at && ` · ${new Date(data.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`}
               </p>
               {data.description && (
@@ -90,12 +120,21 @@ export default function ViewerPage({ slug }: { slug: string }) {
                   {data.description}
                 </p>
               )}
+              <Credit basedOn={data.based_on} siteData={data.site_data} countryName={(c) => countries.find((x) => x.code === c)?.name_en ?? c} />
               <ShareButtons slug={data.slug} title={data.title} />
               <div className="cm-card-actions">
-                <a className="cm-btn cm-btn-small cm-btn-primary" href={loggedInAs() ? '/community/studio/new' : '/community/register'} onClick={onLink}>
+                {data.allow_copy || data.username === loggedInAs() ? (
+                  <button type="button" className="cm-btn cm-btn-small cm-btn-primary" onClick={copy} disabled={copying} title="Get your own copy of this map to change. The original is credited on it.">
+                    {copying ? 'Copying…' : 'Copy and edit'}
+                  </button>
+                ) : (
+                  <span className="cm-muted cm-small">The maker does not allow copies.</span>
+                )}
+                <a className="cm-btn cm-btn-small" href={loggedInAs() ? '/community/studio/new' : '/community/register'} onClick={onLink}>
                   Make your own map
                 </a>
               </div>
+              {copyError && <p className="cm-error">{copyError}</p>}
             </>
           )}
         </aside>

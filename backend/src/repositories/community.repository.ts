@@ -1,6 +1,6 @@
 import { db } from '../config/db';
 import type { FeatureCollection } from 'geojson';
-import type { MapFull, MapInput, MapperAuthRow, MapperMe, MapperPublic, MapSummary, Provider } from '../types/community.types';
+import type { MapFull, MapInput, MapperAuthRow, MapperMe, MapperPublic, MapSummary, Provider, BasedOn, SiteData } from '../types/community.types';
 
 // ---------- Mappers ----------
 
@@ -177,7 +177,14 @@ const PREVIEW = `jsonb_build_object('type', 'FeatureCollection', 'features',
                    COALESCE((SELECT jsonb_agg(f) FROM (SELECT f FROM jsonb_array_elements(m.geojson->'features') f LIMIT 300) s), '[]'::jsonb)) AS preview`;
 const SUMMARY = `m.id, m.slug, m.title, m.description, m.shape_count, m.visibility, m.hidden_by_admin, m.views,
                  m.published_at, m.updated_at, u.username, u.display_name`;
-const FULL = `${SUMMARY}, m.geojson, m.center_lng, m.center_lat, m.zoom, m.basemap`;
+const FULL = `${SUMMARY}, m.geojson, m.center_lng, m.center_lat, m.zoom, m.basemap, m.allow_copy, m.based_on, m.site_data,
+              (SELECT count(*)::int FROM community_maps c WHERE c.copied_from = m.id) AS copies`;
+
+// The live map's data added to a map: the countries and layers so far, plus the new ones, and when
+const SITE_DATA = (param: string) => `CASE WHEN ${param}::jsonb IS NULL THEN m.site_data ELSE jsonb_build_object(
+    'countries', (SELECT jsonb_agg(DISTINCT v) FROM jsonb_array_elements_text(COALESCE(m.site_data->'countries', '[]') || (${param}::jsonb->'countries')) v),
+    'layers', (SELECT jsonb_agg(DISTINCT v) FROM jsonb_array_elements_text(COALESCE(m.site_data->'layers', '[]') || (${param}::jsonb->'layers')) v),
+    'at', now()) END`;
 
 // Shown to people other than the maker: shared, not taken down, maker not switched off
 const VISIBLE = `m.visibility <> 'draft' AND NOT m.hidden_by_admin AND NOT u.disabled`;
@@ -204,24 +211,40 @@ export async function countMyMaps(mapperId: number): Promise<number> {
   return Number(rows[0].n);
 }
 
-export async function insertMap(mapperId: number, slug: string, input: MapInput, geojson: FeatureCollection): Promise<number> {
+export async function insertMap(
+  mapperId: number,
+  slug: string,
+  input: MapInput,
+  geojson: FeatureCollection,
+  copy: { from: number; basedOn: BasedOn; siteData: SiteData | null } | null = null,
+): Promise<number> {
   const { rows } = await db.query<{ id: number }>(
-    `INSERT INTO community_maps (mapper_id, slug, title, description, geojson, shape_count, center_lng, center_lat, zoom, basemap, visibility, published_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::varchar, CASE WHEN $11::varchar <> 'draft' THEN now() END)
+    `INSERT INTO community_maps (mapper_id, slug, title, description, geojson, shape_count, center_lng, center_lat, zoom, basemap, visibility, published_at,
+                                 allow_copy, copied_from, based_on, site_data)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::varchar, CASE WHEN $11::varchar <> 'draft' THEN now() END,
+            $12, $13, $14::jsonb, CASE WHEN $15::jsonb IS NOT NULL THEN $15::jsonb ELSE ${SITE_DATA('$16').replace(/m\.site_data/g, 'NULL::jsonb')} END
      RETURNING id`,
-    [mapperId, slug, input.title, input.description, JSON.stringify(geojson), geojson.features.length, input.centerLng, input.centerLat, input.zoom, input.basemap, input.visibility],
+    [
+      mapperId, slug, input.title, input.description, JSON.stringify(geojson), geojson.features.length, input.centerLng, input.centerLat, input.zoom, input.basemap, input.visibility,
+      input.allowCopy, copy?.from ?? null, copy ? JSON.stringify(copy.basedOn) : null, copy?.siteData ? JSON.stringify(copy.siteData) : null,
+      input.siteData ? JSON.stringify(input.siteData) : null,
+    ],
   );
   return rows[0].id;
 }
 
 export async function updateMap(mapperId: number, id: number, input: MapInput, geojson: FeatureCollection): Promise<boolean> {
   const result = await db.query(
-    `UPDATE community_maps
+    `UPDATE community_maps m
         SET title = $1, description = $2, geojson = $3, shape_count = $4, center_lng = $5, center_lat = $6, zoom = $7,
             basemap = $8, visibility = $9::varchar, updated_at = now(),
-            published_at = COALESCE(published_at, CASE WHEN $9::varchar <> 'draft' THEN now() END)
+            published_at = COALESCE(published_at, CASE WHEN $9::varchar <> 'draft' THEN now() END),
+            allow_copy = $12, site_data = ${SITE_DATA('$13')}
       WHERE id = $10 AND mapper_id = $11`,
-    [input.title, input.description, JSON.stringify(geojson), geojson.features.length, input.centerLng, input.centerLat, input.zoom, input.basemap, input.visibility, id, mapperId],
+    [
+      input.title, input.description, JSON.stringify(geojson), geojson.features.length, input.centerLng, input.centerLat, input.zoom, input.basemap, input.visibility, id, mapperId,
+      input.allowCopy, input.siteData ? JSON.stringify(input.siteData) : null,
+    ],
   );
   return (result.rowCount ?? 0) > 0;
 }
@@ -261,6 +284,16 @@ export async function findBySlug(slug: string): Promise<MapFull | null> {
       WHERE u.id = m.mapper_id AND m.slug = $1 AND ${VISIBLE}
       RETURNING ${FULL}`,
     [slug],
+  );
+  return rows[0] ?? null;
+}
+
+// A map to copy: shared and visible to others, or the maker's own (any). Does not count a view.
+export async function findForCopy(slug: string, mapperId: number): Promise<(MapFull & { mapper_id: number }) | null> {
+  const { rows } = await db.query<MapFull & { mapper_id: number }>(
+    `SELECT ${FULL}, m.mapper_id FROM community_maps m JOIN mappers u ON u.id = m.mapper_id
+      WHERE m.slug = $1 AND (m.mapper_id = $2 OR (${VISIBLE}))`,
+    [slug, mapperId],
   );
   return rows[0] ?? null;
 }

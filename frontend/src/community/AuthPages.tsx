@@ -126,7 +126,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
       saveLogin(r.token, r.username)
       onLogin()
       const next = new URLSearchParams(window.location.search).get('next')
-      navigate(next && next.startsWith('/community') ? next : '/community/studio', true)
+      navigate(next && (next.startsWith('/community') || /^\/m\/[A-Za-z0-9]+$/.test(next)) ? next : '/community/studio', true) // back to the page they came from (a shared map: to copy it)
     } catch (err) {
       setError(errorText(err))
       setUnverified(errorCode(err) === 'unverified')
