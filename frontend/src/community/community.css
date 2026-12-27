@@ -1267,3 +1267,245 @@
     padding: 14px 16px 24px;
   }
 }
+
+/* ---------- A map maker's page (/u/…): the profile in a side panel, their maps beside it ---------- */
+.pf {
+  display: flex;
+  min-height: calc(100vh - 60px);
+  background: #f6f7f8;
+}
+
+.pf-panel {
+  flex: none;
+  width: 384px;
+  box-sizing: border-box;
+  position: sticky;
+  top: 60px;
+  align-self: flex-start;
+  height: calc(100vh - 60px);
+  overflow-y: auto;
+  padding: 20px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: #ffffff;
+  border-right: 1px solid var(--line);
+}
+
+.pf-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: -4px;
+}
+
+.pf-avatar {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--red);
+  color: #ffffff;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.pf-who h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.pf-who p {
+  margin: 2px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.pf-bio {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #36404a;
+  white-space: pre-wrap;
+}
+
+.pf-joined {
+  margin: -8px 0 0;
+  font-size: 13px;
+}
+
+.pf-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pf-section .cm-section-title {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.pf-section .cm-socials {
+  margin-top: 0;
+}
+
+.pf-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pf-actions .cm-btn {
+  height: 40px;
+}
+
+.pf-maps {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 32px 48px;
+}
+
+.pf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.pf-toolbar h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 20px;
+}
+
+.pf-gap {
+  flex: 1;
+}
+
+.pf-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 260px;
+}
+
+.pf-search svg {
+  position: absolute;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.pf-search input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid #d5dbdf;
+  border-radius: 10px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.pf-search input:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.pf-grid {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.pf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  border: 1px dashed #d5dbdf;
+  border-radius: 14px;
+  background: #ffffff;
+  text-align: center;
+}
+
+.pf-empty p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .pf-panel {
+    width: 320px;
+  }
+
+  .pf-maps {
+    padding: 20px;
+  }
+}
+
+/* Phones: the profile on top, the maps under it */
+@media (max-width: 600px) {
+  .pf {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .pf-panel {
+    position: static;
+    width: auto;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 18px 16px 20px;
+  }
+
+  .pf-avatar {
+    width: 60px;
+    height: 60px;
+    font-size: 25px;
+  }
+
+  .pf-actions {
+    flex-direction: row;
+  }
+
+  .pf-actions .cm-btn {
+    flex: 1;
+  }
+
+  .pf-maps {
+    padding: 16px 16px 32px;
+  }
+
+  .pf-search {
+    order: 3;
+    width: 100%;
+  }
+}
+
+/* Every card's picture is 16:10, whatever the shapes' outline (a tall map no longer stretches its card) */
+.cm-map-card-pic {
+  position: relative;
+  overflow: hidden;
+}
+
+.cm-map-card-pic .cm-preview {
+  position: absolute;
+  inset: 0;
+}
