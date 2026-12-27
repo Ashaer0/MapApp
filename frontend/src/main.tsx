@@ -14,6 +14,7 @@ import './styles/ads.css'
 import './styles/gis.css'
 import './styles/orbat.css'
 import './styles/users.css'
+import './styles/home.css' // last: it changes some rules of layout.css
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

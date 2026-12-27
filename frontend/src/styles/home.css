@@ -1,0 +1,1080 @@
+/* home.css: The map page (the site's main page): the top bar, the side panel's tabs, the Now page,
+   an event open in the panel, and the phone layout (a floating search and a sheet at the bottom).
+   Loaded last: it changes some rules of layout.css. */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.app {
+  position: relative;
+  flex-direction: column;
+}
+
+.app-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ---------- The top bar ---------- */
+.topbar {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.topbar .top-brand,
+.topbar .top-link,
+.topbar .top-lang {
+  color: var(--ink);
+}
+
+.top-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  flex: none;
+}
+
+.top-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--red);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.top-logo svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+}
+
+.top-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.top-name strong {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.top-name span {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.top-country {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.top-country svg {
+  position: absolute;
+  left: 11px;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.top-country select {
+  height: 38px;
+  padding: 0 30px 0 34px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.top-search {
+  position: relative;
+  flex: 0 1 340px;
+  min-width: 160px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
+  background: #f1f3f5;
+  color: var(--ink-muted);
+}
+
+.top-search:focus-within {
+  background: #ffffff;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.top-search > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.top-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+
+.top-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.top-search kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid #d5dbdf;
+  color: var(--ink-muted);
+}
+
+.top-hits {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(16, 24, 32, 0.18);
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.top-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.top-hit.active {
+  background: #f1f3f5;
+}
+
+.top-hit-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-hit-kind {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.top-hit-empty {
+  padding: 10px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.top-gap {
+  flex: 1;
+}
+
+.top-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #3f4a54;
+  white-space: nowrap;
+}
+
+.top-live strong {
+  color: var(--ink);
+}
+
+.top-live-dot {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.top-live-dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--red);
+  animation: top-ping 1.8s ease-out infinite;
+}
+
+@keyframes top-ping {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-live-dot::before {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+.top-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.top-link {
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topbar .top-link:hover {
+  color: var(--red);
+}
+
+.top-lang {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid #d5dbdf;
+  border-radius: 10px;
+  font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.top-menu-btn,
+.top-menu,
+.top-chips {
+  display: none;
+}
+
+.top-link:focus-visible,
+.top-lang:focus-visible,
+.top-brand:focus-visible,
+.top-country select:focus-visible,
+.top-menu-btn:focus-visible,
+.top-chip:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Narrower computers: drop what can go, in this order */
+@media (max-width: 1180px) {
+  .top-live-ago {
+    display: none;
+  }
+}
+
+@media (max-width: 1020px) and (min-width: 601px) {
+  .top-name span,
+  .top-search kbd {
+    display: none;
+  }
+  .top-links {
+    display: none;
+  }
+  .top-menu-btn {
+    display: flex;
+  }
+}
+
+/* ---------- The side panel ---------- */
+.sidebar {
+  flex: 0 0 384px;
+  border-top: 0;
+  border-right: 1px solid var(--line);
+  overflow: hidden;
+  transition: none;
+}
+
+.side-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.side-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 9px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.side-tab:hover {
+  color: var(--ink);
+}
+
+.side-tab.active {
+  font-weight: 600;
+  color: var(--ink);
+  border-bottom-color: var(--red);
+}
+
+.side-tab:focus-visible,
+.side-fold:focus-visible,
+.side-unfold:focus-visible,
+.side-handle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.side-tabs .side-badge {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.side-fold {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.side-fold:hover {
+  background: #f1f3f5;
+}
+
+.side-fold svg,
+.side-unfold svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.side-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.side-handle,
+.side-summary {
+  display: none;
+}
+
+/* Hidden panel (computers): a button on the map brings it back */
+@media (min-width: 601px) {
+  .sidebar.folded {
+    display: none;
+  }
+}
+
+.side-unfold {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: #ffffff;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(16, 24, 32, 0.15);
+  cursor: pointer;
+}
+
+.app-main:has(.side-unfold) .timeline-bar {
+  left: 150px;
+}
+
+/* ---------- The Now page and the Events list ---------- */
+.now {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 18px;
+}
+
+.now-note {
+  margin: 0;
+}
+
+.now-title {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.now-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.now-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.now-kpi {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.now-kpi strong {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.now-kpi span {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.now-where,
+.now-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.now-where-row {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.now-where-row:hover {
+  background: #f6f7f8;
+}
+
+.now-where-name {
+  width: 100px;
+  font-size: 14px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-where-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: #f1f3f5;
+  overflow: hidden;
+}
+
+.now-where-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #5b6670;
+}
+
+.now-where-bar span.top {
+  background: var(--red);
+}
+
+.now-where-n {
+  width: 32px;
+  text-align: right;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.now-events li + li .now-event {
+  border-top: 1px solid #eef0f2;
+}
+
+.now-event {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  padding: 11px 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.now-event:hover .now-event-title {
+  color: var(--red);
+}
+
+.now-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+}
+
+.now-event-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.now-event-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.now-event-meta {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.now-where-row:focus-visible,
+.now-event:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---------- An event open in the panel ---------- */
+.ev-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px 20px;
+}
+
+.ev-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ev-back:hover {
+  color: var(--ink);
+}
+
+.ev-back svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.ev-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ev-type,
+.ev-checked {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ev-type {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--c) 14%, #ffffff);
+}
+
+.ev-type span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.ev-checked {
+  color: #1e6b33;
+  background: #e6f4ea;
+}
+
+.ev-checked svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+}
+
+.ev-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.ev-when {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.ev-photo {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #eef0f2;
+}
+
+.ev-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #2b333b;
+  white-space: pre-line;
+}
+
+.ev-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f6f7f8;
+  font-size: 13px;
+}
+
+.ev-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ev-facts dt {
+  color: var(--ink-muted);
+}
+
+.ev-facts dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ev-facts a {
+  color: var(--red);
+}
+
+.ev-mono {
+  font-family: ui-monospace, monospace;
+}
+
+.ev-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ev-btn {
+  flex: 1;
+  height: 40px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.ev-btn.dark {
+  color: #ffffff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.ev-back:focus-visible,
+.ev-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The footer under the panel: smaller now the main links are in the top bar */
+.side-foot {
+  flex: none;
+}
+
+/* ---------- Phones: the map gets the screen ---------- */
+@media (max-width: 600px) {
+  .app {
+    flex-direction: column;
+  }
+
+  .app-main {
+    flex-direction: column;
+  }
+
+  /* The top bar floats over the map: the search, then the countries */
+  .topbar {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0;
+    background: none;
+    border: 0;
+    pointer-events: none; /* the gaps let the map through */
+  }
+
+  .topbar > * {
+    pointer-events: auto;
+  }
+
+  .top-name,
+  .top-country,
+  .top-gap,
+  .top-live,
+  .top-links,
+  .top-lang,
+  .top-search kbd {
+    display: none;
+  }
+
+  .top-brand {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    z-index: 1;
+  }
+
+  .top-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .top-search {
+    flex: 1 1 100%;
+    height: 52px;
+    padding: 0 52px 0 50px;
+    background: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 4px 16px rgba(16, 24, 32, 0.16);
+  }
+
+  .top-search input {
+    font-size: 16px; /* no zoom-in on iPhone */
+  }
+
+  .top-menu-btn {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .top-chips {
+    flex: 1 1 100%;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 2px 6px;
+    margin: -2px -2px 0;
+  }
+
+  .top-chip {
+    flex: none;
+    height: 36px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    background: #ffffff;
+    border: 0;
+    border-radius: 18px;
+    box-shadow: 0 2px 8px rgba(16, 24, 32, 0.14);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .top-chip.active {
+    color: #ffffff;
+    background: var(--ink);
+  }
+
+  /* The map's own boxes go under the search and the countries */
+  .timeline-bar {
+    top: 116px;
+  }
+
+  .map-area .maplibregl-ctrl-top-right {
+    top: 112px;
+  }
+
+  .map-panel.status {
+    top: 116px;
+  }
+
+  /* The panel: a sheet at the bottom. Lowered: the newest event. Pulled up: the tabs and the page. */
+  .sidebar,
+  .sidebar.folded {
+    position: fixed;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - 200px);
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    background: #ffffff;
+    box-shadow: 0 -6px 24px rgba(16, 24, 32, 0.16);
+    overflow: hidden;
+  }
+
+  .sidebar.up {
+    top: 200px;
+    max-height: none;
+  }
+
+  .side-handle {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 22px;
+    padding: 0;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .side-handle::before {
+    content: '';
+    display: block;
+    width: 40px;
+    height: 5px;
+    margin: 8px auto 0;
+    border-radius: 3px;
+    background: #d5dbdf;
+  }
+
+  .side-summary {
+    display: block;
+    padding: 2px 16px 16px;
+  }
+
+  .sum-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 16px;
+  }
+
+  .sum-head .side-link {
+    margin-left: auto;
+    font-weight: 600;
+  }
+
+  .sum-event {
+    padding: 12px;
+    border-radius: 12px;
+    background: #f6f7f8;
+  }
+
+  .sum-event .now-event-title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  /* First undo the old phone layout of layout.css */
+  .side-body,
+  .sidebar.view-map .side-body {
+    position: static;
+    display: block;
+    max-height: none;
+    background: none;
+    border-top: 0;
+    box-shadow: none;
+  }
+
+  .sidebar:not(.up) .side-tabs,
+  .sidebar:not(.up) .side-body,
+  .sidebar:not(.up) .side-ad,
+  .sidebar:not(.up) .side-foot {
+    display: none;
+  }
+
+  .sidebar.up .side-summary {
+    display: none;
+  }
+
+  .side-tabs {
+    padding: 0 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .side-tab {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 12px 8px;
+  }
+
+  .side-fold,
+  .side-unfold {
+    display: none;
+  }
+
+  .side-foot {
+    padding: 10px 16px 14px;
+  }
+
+  /* The map key and the bottom ad sit above the lowered sheet */
+  .map-key {
+    bottom: 170px;
+  }
+
+  .map-ad {
+    bottom: 170px;
+  }
+
+  /* A history story takes the screen: no floating search over it */
+  .story-mode .topbar {
+    display: none;
+  }
+}
