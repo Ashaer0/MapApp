@@ -25,6 +25,19 @@ export interface LayerVersion {
   shape_count: number;
   hidden: boolean; // the admin hid this layer from the public map
   created_by_username: string;
+  note: string | null; // "what changed", written when saving (sql/layer-versions.sql)
+  source: VersionSource | null; // how it was made; null = before layer-versions.sql, or the Import map tab
+  area_km2: number; // the areas' size added up, in km² (lines and icons count 0)
+  updated_at: string; // when it was saved (ISO)
+  checked_at: string | null; // when someone last confirmed this layer is still right (same for every version)
+}
+
+export type VersionSource = 'drawn' | 'upload' | 'restore';
+
+// Saved with a version: the note and how it was made
+export interface VersionMeta {
+  note: string | null;
+  source: VersionSource;
 }
 
 // What the map editor sends: shapes drawn on the map (POST /api/layers).
@@ -33,6 +46,7 @@ export interface SaveLayerInput {
   sideId: number;
   snapshotDate: string; // "YYYY-MM-DD"
   features: unknown[]; // checked and cleaned by utils/shapes.ts before saving
+  note: string | null;
 }
 
 // What the admin sends to upload a KML/KMZ layer.
@@ -42,6 +56,7 @@ export interface ImportLayerInput {
   name: string;
   sideId: number;
   snapshotDate: string; // "YYYY-MM-DD"
+  note: string | null;
 }
 
 // What a save or upload did.

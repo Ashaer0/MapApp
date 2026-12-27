@@ -83,7 +83,7 @@ export async function saveLayer(req: Request, res: Response, next: NextFunction)
     if (!Array.isArray(features)) throw AppError.badRequest('features must be a list of shapes');
 
     const result = await layersService.saveLayer(
-      { name, sideId, snapshotDate: date, features },
+      { name, sideId, snapshotDate: date, features, note: readNote(req.body) },
       res.locals.adminId,
     );
     res.status(result.replaced ? 200 : 201).json(result);
@@ -106,7 +106,7 @@ export async function importLayer(req: Request, res: Response, next: NextFunctio
 
     const { name, sideId, date } = readLayerFields(req.body);
     const result = await layersService.importLayer(
-      { file: file.buffer, fileName, name, sideId, snapshotDate: date },
+      { file: file.buffer, fileName, name, sideId, snapshotDate: date, note: readNote(req.body) },
       res.locals.adminId,
     );
     res.status(result.replaced ? 200 : 201).json(result);
@@ -139,6 +139,51 @@ export async function setLayerHidden(req: Request, res: Response, next: NextFunc
   } catch (err) {
     next(err);
   }
+}
+
+// GET /api/layers/versions/:id  (editors) — one version with all its shapes
+export async function getLayerVersion(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json(await layersService.getVersion(readId(req.params.id)));
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/layers/versions/:id/restore  (editors) — this old version becomes the current one (dated today)
+export async function restoreLayerVersion(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.status(201).json(await layersService.restoreVersion(readId(req.params.id), res.locals.adminId));
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/layers/checked  (editors) — Body: { name: "Taiz front" }: this layer is still right
+export async function markLayerChecked(req: Request, res: Response, next: NextFunction) {
+  try {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name) throw AppError.badRequest('Layer name is required');
+    await layersService.markChecked(name, res.locals.adminId);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+}
+
+function readId(text: unknown): number {
+  const id = Number(text);
+  if (!Number.isInteger(id) || id < 1) throw AppError.badRequest('Invalid layer id');
+  return id;
+}
+
+// The optional note saved with a version ("what changed"): at most 500 characters, '' = none
+function readNote(body: any): string | null {
+  if (body?.note === undefined || body?.note === null) return null;
+  if (typeof body.note !== 'string') throw AppError.badRequest('note must be text');
+  const note = body.note.trim();
+  if (note.length > 500) throw AppError.badRequest('The note is too long (max 500 characters)');
+  return note || null;
 }
 
 // Layer name, side and date are needed for both upload and save. Throws 400 if they are wrong.

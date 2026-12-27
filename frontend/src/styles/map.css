@@ -937,3 +937,22 @@
     font-size: 14px;
   }
 }
+
+/* The map editor, before saving: how the layer changed since it was opened */
+.editor-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.editor-summary span {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.12);
+}
+.editor-summary strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}

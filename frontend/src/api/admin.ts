@@ -89,6 +89,7 @@ export async function importLayer(input: LayerImportInput): Promise<SaveLayerRes
   form.append('name', input.name)
   form.append('side_id', String(input.sideId))
   form.append('date', input.date)
+  if (input.note) form.append('note', input.note)
 
   const { data } = await api.post<SaveLayerResult>('/layers/import', form)
   return data
@@ -108,6 +109,23 @@ export async function deleteLayerVersion(id: number): Promise<void> {
 export async function fetchAllLayers(): Promise<MapLayer[]> {
   const { data } = await api.get<MapLayer[]>('/layers/admin')
   return data
+}
+
+// One version with all its shapes (compare two versions on the Frontlines screen)
+export async function fetchLayerVersion(id: number): Promise<MapLayer & { note: string | null }> {
+  const { data } = await api.get<MapLayer & { note: string | null }>(`/layers/versions/${id}`)
+  return data
+}
+
+// An old version becomes the current one: copied as a new version dated today (replacing today's, if any)
+export async function restoreLayerVersion(id: number): Promise<SaveLayerResult & { date: string }> {
+  const { data } = await api.post<SaveLayerResult & { date: string }>(`/layers/versions/${id}/restore`)
+  return data
+}
+
+// "This layer is still right": the Frontlines screen stops warning that it has not changed
+export async function markLayerChecked(name: string): Promise<void> {
+  await api.post('/layers/checked', { name })
 }
 
 // Hides a layer (all its versions) from the public map, or shows it again

@@ -10,6 +10,9 @@ import {
   importLayer,
   deleteLayerVersion,
   setLayerHidden,
+  getLayerVersion,
+  restoreLayerVersion,
+  markLayerChecked,
 } from '../controllers/layers.controller';
 import { requireEditor } from '../utils/requireAdmin';
 import { upload } from '../utils/upload';
@@ -26,6 +29,9 @@ layersRoutes.get('/version/:id', getPublicVersion); // ?v=stamp
 // Admin only. requireEditor runs before upload, so files from strangers are never read.
 layersRoutes.get('/admin', requireEditor, getAllLayers); // the map editor: hidden layers too
 layersRoutes.get('/versions', requireEditor, getLayerVersions);
+layersRoutes.get('/versions/:id', requireEditor, getLayerVersion); // one version with its shapes (compare)
+layersRoutes.post('/versions/:id/restore', requireEditor, restoreLayerVersion); // put an old version back
+layersRoutes.post('/checked', requireEditor, markLayerChecked); // "still right": stop the "not changed" warning
 layersRoutes.post('/', requireEditor, saveLayer); // shapes drawn in the map editor
 layersRoutes.post('/import', requireEditor, upload.single('file'), importLayer); // KML / KMZ file
 layersRoutes.patch('/visibility', requireEditor, setLayerHidden); // hide / show a layer on the public map
