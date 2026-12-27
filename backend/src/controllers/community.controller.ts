@@ -4,6 +4,10 @@ import * as maps from '../services/community.maps.service';
 import * as repo from '../repositories/community.repository';
 import { BASEMAPS, VISIBILITIES, type Basemap, type MapInput, type Visibility } from '../types/community.types';
 import { AppError } from '../utils/AppError';
+import { readSocials } from '../utils/socials';
+import * as oauth from '../services/community.oauth.service';
+import { siteUrl } from '../utils/mailer';
+import { PROVIDERS, type Provider } from '../types/community.types';
 import { rateLimit } from '../utils/rateLimit';
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -74,19 +78,96 @@ export const me = wrap(async (_req, res) => {
   res.json(await repo.findMe(res.locals.mapperId));
 });
 
-// PUT /api/community/me  { display_name, bio }
+// PUT /api/community/me  { display_name, bio, socials: { x, instagram, telegram, youtube, facebook, tiktok, website } }
 export const updateMe = wrap(async (req, res) => {
   const name = str(req.body?.display_name);
   const bio = str(req.body?.bio);
   if (name.length > 80) throw AppError.badRequest('Name is too long (max 80 characters)');
   if (bio.length > 500) throw AppError.badRequest('About you is too long (max 500 characters)');
-  await repo.updateProfile(res.locals.mapperId, name || null, bio || null);
+  await repo.updateProfile(res.locals.mapperId, name || null, bio || null, readSocials(req.body?.socials));
   res.json(await repo.findMe(res.locals.mapperId));
 });
 
 // POST /api/community/me/password  { current, password }
 export const changePassword = wrap(async (req, res) => {
   res.json(await auth.changePassword(res.locals.mapperId, str(req.body?.current), typeof req.body?.password === 'string' ? req.body.password : ''));
+});
+
+// ---------- Google / X ----------
+
+const OAUTH_COOKIE = 'cm_oauth';
+const apiUrl = (req: Request) => (process.env.API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+
+function readProvider(req: Request): Provider {
+  const p = req.params.provider;
+  if (!(PROVIDERS as readonly string[]).includes(p)) throw AppError.notFound('Unknown login');
+  return p as Provider;
+}
+
+function readCookie(req: Request, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return undefined;
+}
+
+function oauthCookie(req: Request, value: string, maxAge: number) {
+  const secure = apiUrl(req).startsWith('https://') ? '; Secure' : '';
+  return `${OAUTH_COOKIE}=${encodeURIComponent(value)}; Path=/api/community/auth/oauth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+
+// Back to the site. The login is after "#", so it is never sent to a server or kept in its logs.
+function backToSite(res: Response, params: Record<string, string>) {
+  res.redirect(302, `${siteUrl()}/community/oauth#${new URLSearchParams(params)}`);
+}
+
+// GET /api/community/auth/providers → ["google", "x"]: the buttons to show
+export const providers = wrap(async (_req, res) => {
+  res.json(oauth.enabledProviders());
+});
+
+// GET /api/community/auth/oauth/:provider/start[?ticket=…]  (a page change, not a fetch)
+export const oauthStart = async (req: Request, res: Response) => {
+  try {
+    rateLimit(`oauth|${req.ip}`, 30, 15 * MINUTE);
+    const started = await oauth.start(readProvider(req), apiUrl(req), str(req.query.ticket) || null);
+    res.setHeader('Set-Cookie', oauthCookie(req, started.cookie, 600));
+    res.redirect(302, started.url);
+  } catch (err) {
+    backToSite(res, { error: err instanceof AppError ? err.message : 'Could not start logging in' });
+  }
+};
+
+// GET /api/community/auth/oauth/:provider/callback?code=…&state=…  (Google / X send the browser here)
+export const oauthCallback = async (req: Request, res: Response) => {
+  res.setHeader('Set-Cookie', oauthCookie(req, '', 0));
+  try {
+    if (req.query.error) return backToSite(res, { error: 'You did not allow it. Nothing was changed.' });
+    const provider = readProvider(req);
+    const done = await oauth.finish(provider, apiUrl(req), str(req.query.code), str(req.query.state), readCookie(req, OAUTH_COOKIE));
+    if (done.linked) return backToSite(res, { linked: done.linked });
+    backToSite(res, { token: done.token!, username: done.username!, ...(done.isNew && { new: '1' }) });
+  } catch (err) {
+    if (!(err instanceof AppError)) console.error('[oauth]', err);
+    backToSite(res, { error: err instanceof AppError ? err.message : 'Could not finish logging in. Try again.' });
+  }
+};
+
+// POST /api/community/me/link/:provider → { url }: the page to go to, to link Google / X to this account
+export const linkStart = wrap(async (req, res) => {
+  const provider = readProvider(req);
+  if (!oauth.enabledProviders().includes(provider)) throw AppError.notFound('This login is not set up');
+  const user = await repo.findAuthById(res.locals.mapperId);
+  if (!user) throw AppError.unauthorized('Please log in again');
+  const ticket = oauth.makeLinkTicket(user.id, user.token_version);
+  res.json({ url: `${apiUrl(req)}/api/community/auth/oauth/${provider}/start?ticket=${encodeURIComponent(ticket)}` });
+});
+
+// DELETE /api/community/me/identities/:provider
+export const unlink = wrap(async (req, res) => {
+  await oauth.unlink(res.locals.mapperId, readProvider(req));
+  res.json(await repo.findMe(res.locals.mapperId));
 });
 
 // ---------- My maps ----------

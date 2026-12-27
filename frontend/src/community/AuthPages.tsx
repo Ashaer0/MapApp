@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorCode, errorText, forgotPassword, login, register, resendEmail, resetPassword, saveLogin, verifyEmail } from './api'
 import { navigate, onLink } from './router'
+import { OAuthButtons } from './Social'
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -71,6 +72,7 @@ export function RegisterPage() {
   return (
     <Card title="Join the map makers">
       <p className="cm-muted">Draw your own maps and share them with a link, or in the public gallery.</p>
+      <OAuthButtons label="Sign up with" />
       <form onSubmit={submit} className="cm-form">
         <label>
           Email
@@ -135,6 +137,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
 
   return (
     <Card title="Log in">
+      <OAuthButtons label="Continue with" />
       <form onSubmit={submit} className="cm-form">
         <label>
           Email or username
@@ -264,6 +267,42 @@ export function ResetPage({ onLogin }: { onLogin: () => void }) {
           Save and log in
         </button>
       </form>
+    </Card>
+  )
+}
+
+// Google / X send people back here (through the backend): /community/oauth#token=…&username=…  or  #linked=x  or  #error=…
+export function OAuthPage({ onLogin }: { onLogin: () => void }) {
+  const [params] = useState(() => new URLSearchParams(window.location.hash.slice(1)))
+  const token = params.get('token')
+  const username = params.get('username')
+  const linked = params.get('linked')
+  const error = params.get('error') || (!linked && !(token && username) ? 'Something went wrong. Try again.' : '')
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    window.history.replaceState(null, '', window.location.pathname) // the login leaves the address bar
+    if (error) return
+    if (linked) navigate(`/community/account?linked=${linked}`, true)
+    else if (token && username) {
+      saveLogin(token, username)
+      onLogin()
+      navigate(params.get('new') ? '/community/account?welcome=1' : '/community/studio', true)
+    }
+  }, [onLogin, params, error, linked, token, username])
+  return (
+    <Card title={error ? 'Could not log in' : 'Logging in…'}>
+      {error ? (
+        <>
+          <p className="cm-error">{error}</p>
+          <a className="cm-btn" href="/community/login" onClick={onLink}>
+            Back to log in
+          </a>
+        </>
+      ) : (
+        <p className="cm-muted">One moment.</p>
+      )}
     </Card>
   )
 }

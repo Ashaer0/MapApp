@@ -10,26 +10,34 @@ export type Basemap = (typeof BASEMAPS)[number];
 // What a mapper sees about themselves
 export interface MapperMe {
   id: number;
-  email: string;
+  email: string | null; // empty for an account made with X
   username: string;
   display_name: string | null;
   bio: string | null;
+  socials: Record<string, string>;
+  has_password: boolean; // false for an account made with Google / X: they set one without the "current password"
+  identities: { provider: Provider; handle: string | null }[];
   created_at: string;
 }
+
+export const PROVIDERS = ['google', 'x'] as const;
+export type Provider = (typeof PROVIDERS)[number];
 
 // What everyone sees about a mapper (never the email)
 export interface MapperPublic {
   username: string;
   display_name: string | null;
   bio: string | null;
+  socials: Record<string, string>;
+  x_verified: boolean; // their X link is the X account they linked (logged in with)
   created_at: string;
 }
 
 export interface MapperAuthRow {
   id: number;
-  email: string;
+  email: string | null;
   username: string;
-  password_hash: string;
+  password_hash: string | null;
   email_verified_at: string | null;
   disabled: boolean;
   token_version: number;

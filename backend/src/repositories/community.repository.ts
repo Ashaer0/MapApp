@@ -1,10 +1,12 @@
 import { db } from '../config/db';
 import type { FeatureCollection } from 'geojson';
-import type { MapFull, MapInput, MapperAuthRow, MapperMe, MapperPublic, MapSummary } from '../types/community.types';
+import type { MapFull, MapInput, MapperAuthRow, MapperMe, MapperPublic, MapSummary, Provider } from '../types/community.types';
 
 // ---------- Mappers ----------
 
-const ME = 'id, email, username, display_name, bio, created_at';
+const ME = `id, email, username, display_name, bio, socials, password_hash IS NOT NULL AS has_password, created_at,
+  COALESCE((SELECT json_agg(json_build_object('provider', i.provider, 'handle', i.handle) ORDER BY i.provider)
+              FROM mapper_identities i WHERE i.mapper_id = mappers.id), '[]') AS identities`;
 
 export async function findAuthByLogin(login: string): Promise<MapperAuthRow | null> {
   const { rows } = await db.query<MapperAuthRow>(
@@ -49,12 +51,17 @@ export async function findMe(id: number): Promise<MapperMe | null> {
   return rows[0] ?? null;
 }
 
-export async function updateProfile(id: number, displayName: string | null, bio: string | null): Promise<void> {
-  await db.query('UPDATE mappers SET display_name = $1, bio = $2 WHERE id = $3', [displayName, bio, id]);
+export async function updateProfile(id: number, displayName: string | null, bio: string | null, socials: Record<string, string>): Promise<void> {
+  await db.query('UPDATE mappers SET display_name = $1, bio = $2, socials = $3 WHERE id = $4', [displayName, bio, JSON.stringify(socials), id]);
 }
 
 export async function setPassword(id: number, hash: string): Promise<void> {
   await db.query('UPDATE mappers SET password_hash = $1, token_version = token_version + 1 WHERE id = $2', [hash, id]);
+}
+
+// Removes the password and logs out everywhere
+export async function clearPassword(id: number): Promise<void> {
+  await db.query('UPDATE mappers SET password_hash = NULL, token_version = token_version + 1 WHERE id = $1', [id]);
 }
 
 export async function markVerified(id: number): Promise<void> {
@@ -67,10 +74,67 @@ export async function touchLogin(id: number): Promise<void> {
 
 export async function findPublicMapper(username: string): Promise<MapperPublic | null> {
   const { rows } = await db.query<MapperPublic>(
-    'SELECT username, display_name, bio, created_at FROM mappers WHERE lower(username) = lower($1) AND NOT disabled AND email_verified_at IS NOT NULL',
+    `SELECT username, display_name, bio, socials, created_at,
+            EXISTS (SELECT 1 FROM mapper_identities i WHERE i.mapper_id = mappers.id AND i.provider = 'x'
+                       AND lower('https://x.com/' || i.handle) = lower(rtrim(mappers.socials->>'x', '/'))) AS x_verified
+       FROM mappers WHERE lower(username) = lower($1) AND NOT disabled AND email_verified_at IS NOT NULL`,
     [username],
   );
   return rows[0] ?? null;
+}
+
+// ---------- Google / X accounts ----------
+
+export async function findIdentity(provider: Provider, providerUserId: string): Promise<number | null> {
+  const { rows } = await db.query<{ mapper_id: number }>(
+    'SELECT mapper_id FROM mapper_identities WHERE provider = $1 AND provider_user_id = $2',
+    [provider, providerUserId],
+  );
+  return rows[0]?.mapper_id ?? null;
+}
+
+export async function hasIdentity(mapperId: number, provider: Provider): Promise<boolean> {
+  const { rows } = await db.query('SELECT 1 FROM mapper_identities WHERE mapper_id = $1 AND provider = $2', [mapperId, provider]);
+  return rows.length > 0;
+}
+
+export async function insertIdentity(provider: Provider, providerUserId: string, mapperId: number, handle: string | null): Promise<void> {
+  await db.query(
+    'INSERT INTO mapper_identities (provider, provider_user_id, mapper_id, handle) VALUES ($1, $2, $3, $4)',
+    [provider, providerUserId, mapperId, handle],
+  );
+}
+
+export async function updateIdentityHandle(provider: Provider, providerUserId: string, handle: string | null): Promise<void> {
+  await db.query('UPDATE mapper_identities SET handle = $3 WHERE provider = $1 AND provider_user_id = $2', [provider, providerUserId, handle]);
+}
+
+export async function deleteIdentity(mapperId: number, provider: Provider): Promise<boolean> {
+  const r = await db.query('DELETE FROM mapper_identities WHERE mapper_id = $1 AND provider = $2', [mapperId, provider]);
+  return (r.rowCount ?? 0) > 0;
+}
+
+export async function countIdentities(mapperId: number): Promise<number> {
+  const { rows } = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM mapper_identities WHERE mapper_id = $1', [mapperId]);
+  return rows[0].n;
+}
+
+// A new account made with Google / X: no password, already confirmed
+export async function insertSocialMapper(email: string | null, username: string, displayName: string | null, socials: Record<string, string>): Promise<number> {
+  const { rows } = await db.query<{ id: number }>(
+    `INSERT INTO mappers (email, username, display_name, password_hash, email_verified_at, socials)
+     VALUES ($1, $2, $3, NULL, now(), $4) RETURNING id`,
+    [email, username, displayName || username, JSON.stringify(socials)],
+  );
+  return rows[0].id;
+}
+
+// After linking X: show it on the profile, unless they already put another X link there
+export async function setSocialIfEmpty(mapperId: number, site: string, url: string): Promise<void> {
+  await db.query(
+    `UPDATE mappers SET socials = socials || jsonb_build_object($2::text, $3::text) WHERE id = $1 AND NOT socials ? $2`,
+    [mapperId, site, url],
+  );
 }
 
 // ---------- One-time email links ----------
@@ -196,6 +260,25 @@ export async function findBySlug(slug: string): Promise<MapFull | null> {
     `UPDATE community_maps m SET views = m.views + 1 FROM mappers u
       WHERE u.id = m.mapper_id AND m.slug = $1 AND ${VISIBLE}
       RETURNING ${FULL}`,
+    [slug],
+  );
+  return rows[0] ?? null;
+}
+
+// For the share page and its picture: the map, without counting a view
+export interface ShareInfo {
+  slug: string;
+  title: string;
+  description: string | null;
+  username: string;
+  display_name: string | null;
+  geojson: FeatureCollection;
+  updated_at: string;
+}
+export async function findShareInfo(slug: string): Promise<ShareInfo | null> {
+  const { rows } = await db.query<ShareInfo>(
+    `SELECT m.slug, m.title, m.description, u.username, u.display_name, m.geojson, m.updated_at
+       FROM community_maps m JOIN mappers u ON u.id = m.mapper_id WHERE m.slug = $1 AND ${VISIBLE}`,
     [slug],
   );
   return rows[0] ?? null;

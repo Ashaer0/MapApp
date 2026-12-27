@@ -8,7 +8,7 @@ import { GlobalAds } from './components/Ads'
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 // The map makers community (accounts, editor, shared maps): its own code, loaded only on its pages
 const CommunityApp = lazy(() => import('./community/CommunityApp'))
-const isCommunity = (path: string) => path === '/community' || path.startsWith('/community/') || path.startsWith('/m/') || path.startsWith('/u/')
+const isCommunity = (path: string) => path === '/community' || path.startsWith('/community/') || path.startsWith('/m/') || path.startsWith('/s/') || path.startsWith('/u/')
 
 // The simple pages for visitors: About, Contact, Privacy
 const INFO_PAGES: string[] = ['/about', '/contact', '/privacy']

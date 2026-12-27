@@ -12,10 +12,15 @@ communityRoutes.post('/auth/resend', c.resend);
 communityRoutes.post('/auth/login', c.login);
 communityRoutes.post('/auth/forgot', c.forgot);
 communityRoutes.post('/auth/reset', c.reset);
+communityRoutes.get('/auth/providers', c.providers);
+communityRoutes.get('/auth/oauth/:provider/start', c.oauthStart);
+communityRoutes.get('/auth/oauth/:provider/callback', c.oauthCallback);
 
 communityRoutes.get('/me', requireMapper, c.me);
 communityRoutes.put('/me', requireMapper, c.updateMe);
 communityRoutes.post('/me/password', requireMapper, c.changePassword);
+communityRoutes.post('/me/link/:provider', requireMapper, c.linkStart);
+communityRoutes.delete('/me/identities/:provider', requireMapper, c.unlink);
 
 communityRoutes.get('/my/maps', requireMapper, c.listMine);
 communityRoutes.post('/my/maps', requireMapper, c.createMine);

@@ -6,7 +6,7 @@ import { sendMail, siteUrl } from '../utils/mailer';
 import { AppError } from '../utils/AppError';
 
 // Mapper logins use their own key (made from JWT_SECRET), so a mapper's token can never open the admin.
-function secret(): string {
+export function secret(): string {
   const s = process.env.JWT_SECRET;
   if (!s || s.length < 16) throw new Error('JWT_SECRET is missing in .env (needs at least 16 characters)');
   return createHash('sha256').update(`${s}|community-mappers`).digest('hex');
@@ -20,7 +20,7 @@ export function checkPassword(password: string) {
   if (password.length > 200) throw AppError.badRequest('The password is too long');
 }
 
-function makeToken(user: { id: number; token_version: number }) {
+export function makeToken(user: { id: number; token_version: number }) {
   return jwt.sign({ mapperId: user.id, tv: user.token_version }, secret(), { expiresIn: '30d' });
 }
 
@@ -70,15 +70,17 @@ export async function resendVerification(email: string) {
   if (!user || user.email_verified_at || user.disabled) return;
   const last = await repo.lastTokenAt(user.id, 'verify');
   if (last && Date.now() - last.getTime() < 60_000) return; // at most one email a minute
-  await sendLink(user, 'verify');
+  await sendLink({ ...user, email }, 'verify');
 }
 
 export async function login(loginName: string, password: string) {
   const user = await repo.findAuthByLogin(loginName);
-  if (!user || !(await bcrypt.compare(password, user.password_hash))) throw AppError.unauthorized('Wrong email/username or password');
+  if (user && !user.password_hash && !user.disabled)
+    throw AppError.unauthorized('This account logs in with Google or X: use the button below. (You can add a password in My account.)');
+  if (!user || !user.password_hash || !(await bcrypt.compare(password, user.password_hash))) throw AppError.unauthorized('Wrong email/username or password');
   if (user.disabled) throw AppError.forbidden('This account is switched off');
   if (!user.email_verified_at) {
-    await resendVerification(user.email);
+    if (user.email) await resendVerification(user.email);
     throw new AppError(403, 'Confirm your email first: we sent you a link (check the spam folder too).', { code: 'unverified' });
   }
   await repo.touchLogin(user.id);
@@ -90,7 +92,7 @@ export async function forgotPassword(email: string) {
   if (!user || user.disabled) return;
   const last = await repo.lastTokenAt(user.id, 'reset');
   if (last && Date.now() - last.getTime() < 60_000) return;
-  await sendLink(user, 'reset');
+  await sendLink({ ...user, email }, 'reset');
 }
 
 // A new password from the email link. Also confirms the email (they got the email) and logs out everywhere else.
@@ -122,9 +124,11 @@ export async function verifyToken(token: string): Promise<number> {
 
 // ---------- My account ----------
 
+// An account made with Google / X has no password yet: its first one needs no "current password"
 export async function changePassword(id: number, current: string, next: string) {
   const user = await repo.findAuthById(id);
-  if (!user || !(await bcrypt.compare(current, user.password_hash))) throw AppError.badRequest('The current password is wrong');
+  if (!user) throw AppError.unauthorized('Please log in again');
+  if (user.password_hash && !(await bcrypt.compare(current, user.password_hash))) throw AppError.badRequest('The current password is wrong');
   checkPassword(next);
   await repo.setPassword(id, await bcrypt.hash(next, 10));
   return { token: makeToken((await repo.findAuthById(id))!) };

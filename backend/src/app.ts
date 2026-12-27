@@ -1,3 +1,4 @@
+import { shareRoutes } from './routes/share.routes';
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import compression from 'compression';
@@ -16,6 +17,8 @@ app.use('/api/community/my/maps', express.json({ limit: '5mb' })); // a whole dr
 app.use(express.json());
 
 app.use('/api', routes);
+// Share links for community maps, with the title and picture that X / Facebook / Telegram show
+app.use('/s', shareRoutes);
 
 // Error handler: must stay last. Returns JSON instead of an HTML stack trace.
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

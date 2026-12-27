@@ -9,6 +9,7 @@ import { TACTICAL_TYPES } from '../map/tactical'
 import { ECHELONS } from '../map/milsymbols'
 import { createMap, errorText, fetchMyMap, isLoggedOut, logout, mapLink, updateMap, type Basemap, type MapInput, type Visibility } from './api'
 import { navigate, onLink } from './router'
+import { ShareButtons } from './Social'
 import { fitToShapes, styleFor } from './mapStyles'
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -70,7 +71,6 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [copied, setCopied] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
 
   // Warn before closing the tab with unsaved changes
@@ -496,12 +496,8 @@ export default function EditorPage({ id: startId }: { id: number | null }) {
             {shared && (
               <div className="cm-share">
                 <div className="cm-section-title">Link to share</div>
-                <div className="cm-row">
-                  <input readOnly value={mapLink(slug)} onFocus={(e) => e.target.select()} />
-                  <button type="button" className="cm-btn cm-btn-small" onClick={() => navigator.clipboard.writeText(mapLink(slug)).then(() => setCopied(true))}>
-                    {copied ? 'Copied ✓' : 'Copy'}
-                  </button>
-                </div>
+                <input readOnly value={mapLink(slug)} onFocus={(e) => e.target.select()} />
+                <ShareButtons slug={slug} title={title} />
                 <a href={`/m/${slug}`} onClick={onLink} className="cm-small">
                   Open the shared map →
                 </a>

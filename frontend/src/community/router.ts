@@ -1,5 +1,5 @@
 // A tiny router for the community pages: changes the address without reloading the page.
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useSyncExternalStore, type MouseEvent } from 'react'
 
 export function navigate(path: string, replace = false) {
   if (replace) window.history.replaceState(null, '', path)
@@ -8,15 +8,17 @@ export function navigate(path: string, replace = false) {
   window.scrollTo(0, 0)
 }
 
-// The current address (path + query), updated on back / forward and navigate()
+function subscribe(onChange: () => void) {
+  window.addEventListener('popstate', onChange)
+  return () => window.removeEventListener('popstate', onChange)
+}
+const current = () => window.location.pathname + window.location.search
+
+// The current address (path + query), updated on back / forward and navigate().
+// useSyncExternalStore reads it again once it listens, so a navigate() from a child's first effect
+// (which runs before this one starts listening) is not missed.
 export function useLocation() {
-  const [loc, setLoc] = useState(() => window.location.pathname + window.location.search)
-  useEffect(() => {
-    const on = () => setLoc(window.location.pathname + window.location.search)
-    window.addEventListener('popstate', on)
-    return () => window.removeEventListener('popstate', on)
-  }, [])
-  return loc
+  return useSyncExternalStore(subscribe, current)
 }
 
 // For <a href> links: a normal click stays in the page; Ctrl/⌘-click still opens a new tab

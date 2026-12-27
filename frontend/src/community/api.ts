@@ -74,12 +74,20 @@ export interface MapInput {
   visibility: Visibility
 }
 
+export type Provider = 'google' | 'x'
+export type Socials = Partial<Record<SocialSite, string>>
+export const SOCIAL_SITES = ['x', 'instagram', 'telegram', 'youtube', 'facebook', 'tiktok', 'website'] as const
+export type SocialSite = (typeof SOCIAL_SITES)[number]
+
 export interface Me {
   id: number
-  email: string
+  email: string | null // empty for an account made with X
   username: string
   display_name: string | null
   bio: string | null
+  socials: Socials
+  has_password: boolean
+  identities: { provider: Provider; handle: string | null }[]
   created_at: string
 }
 
@@ -87,6 +95,8 @@ export interface PublicMapper {
   username: string
   display_name: string | null
   bio: string | null
+  socials: Socials
+  x_verified: boolean
   created_at: string
 }
 
@@ -100,7 +110,19 @@ export const login = async (loginName: string, password: string) => (await capi.
 export const forgotPassword = (email: string) => capi.post('/auth/forgot', { email })
 export const resetPassword = async (token: string, password: string) => (await capi.post<Login>('/auth/reset', { token, password })).data
 export const fetchMe = async () => (await capi.get<Me>('/me')).data
-export const updateMe = async (display_name: string, bio: string) => (await capi.put<Me>('/me', { display_name, bio })).data
+export const updateMe = async (display_name: string, bio: string, socials: Socials) => (await capi.put<Me>('/me', { display_name, bio, socials })).data
+
+// ---------- Google / X ----------
+
+const API = import.meta.env.VITE_API_URL ?? ''
+export const fetchProviders = async () => (await capi.get<Provider[]>('/auth/providers')).data
+// Logging in / signing up: a page change to the backend, which sends on to Google / X
+export const oauthStartUrl = (p: Provider) => `${API}/api/community/auth/oauth/${p}/start`
+// Linking to my account: ask for a short ticket, then go
+export const linkProvider = async (p: Provider) => {
+  window.location.href = (await capi.post<{ url: string }>(`/me/link/${p}`)).data.url
+}
+export const unlinkProvider = async (p: Provider) => (await capi.delete<Me>(`/me/identities/${p}`)).data
 export const changePassword = async (current: string, password: string) => (await capi.post<{ token: string }>('/me/password', { current, password })).data
 
 // ---------- Maps ----------
@@ -116,5 +138,8 @@ export const fetchGallery = async (q: string, sort: 'new' | 'popular', page: num
 export const fetchSharedMap = async (slug: string) => (await capi.get<MapFull>(`/maps/${slug}`)).data
 export const fetchProfile = async (username: string) => (await capi.get<{ mapper: PublicMapper; maps: MapSummary[] }>(`/mappers/${username}`)).data
 
-// The link to share a map
-export const mapLink = (slug: string) => `${window.location.origin}/m/${slug}`
+// The link to share a map. It goes through the backend's /s/ page, which gives X, Facebook, Telegram, WhatsApp…
+// the map's title and picture, then sends people on to /m/<slug>. VITE_SHARE_URL can point it elsewhere
+// (e.g. https://w3map.net if that site sends /s/* to the backend).
+const SHARE = (import.meta.env.VITE_SHARE_URL as string | undefined) || API || window.location.origin
+export const mapLink = (slug: string) => `${SHARE.replace(/\/+$/, '')}/s/${slug}`

@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
-  changePassword, deleteMap, errorText, fetchGallery, fetchMe, fetchMyMaps, fetchProfile, isLoggedOut, logout, mapLink, saveLogin, updateMe,
-  type MapSummary, type Me, type PublicMapper,
+  changePassword, deleteMap, errorText, fetchGallery, fetchMe, fetchMyMaps, fetchProfile, fetchProviders, isLoggedOut, linkProvider, logout, mapLink,
+  saveLogin, unlinkProvider, updateMe, SOCIAL_SITES, type MapSummary, type Me, type Provider, type PublicMapper, type Socials,
 } from './api'
 import Preview from './Preview'
+import { BrandIcon, SocialLinks } from './Social'
+import { SITE_INFO } from './socialSites'
+import { siGoogle, siX } from 'simple-icons'
 import { navigate, onLink } from './router'
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
@@ -214,6 +217,7 @@ export function ProfilePage({ username }: { username: string }) {
           <h1 dir="auto">{data.mapper.display_name || data.mapper.username}</h1>
           <p className="cm-muted">@{data.mapper.username} · joined {date(data.mapper.created_at)} · {data.maps.length} public maps</p>
           {data.mapper.bio && <p dir="auto">{data.mapper.bio}</p>}
+          <SocialLinks socials={data.mapper.socials} xVerified={data.mapper.x_verified} />
         </div>
       </section>
       {data.maps.length === 0 && <p className="cm-empty">No public maps yet.</p>}
@@ -227,29 +231,39 @@ export function ProfilePage({ username }: { username: string }) {
 }
 
 export function AccountPage() {
+  const query = new URLSearchParams(window.location.search)
   const [me, setMe] = useState<Me | null>(null)
   const [name, setName] = useState('')
   const [bio, setBio] = useState('')
-  const [msg, setMsg] = useState('')
+  const [socials, setSocials] = useState<Socials>({})
+  const [msg, setMsg] = useState(query.get('linked') ? `Your ${query.get('linked') === 'x' ? 'X' : 'Google'} account is linked.` : '')
   const [error, setError] = useState('')
+  const [providers, setProviders] = useState<Provider[]>([])
+  const [linkError, setLinkError] = useState('')
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
   const [pwMsg, setPwMsg] = useState('')
   const [pwError, setPwError] = useState('')
 
+  function show(m: Me) {
+    setMe(m)
+    setName(m.display_name ?? '')
+    setBio(m.bio ?? '')
+    setSocials(m.socials ?? {})
+  }
+
   useEffect(() => {
     fetchMe()
-      .then((m) => {
-        setMe(m)
-        setName(m.display_name ?? '')
-        setBio(m.bio ?? '')
-      })
+      .then(show)
       .catch((err) => {
         if (isLoggedOut(err)) {
           logout()
           navigate('/community/login?next=/community/account', true)
         } else setError(errorText(err))
       })
+    fetchProviders()
+      .then(setProviders)
+      .catch(() => setProviders([]))
   }, [])
 
   async function saveProfile(e: FormEvent) {
@@ -257,10 +271,29 @@ export function AccountPage() {
     setMsg('')
     setError('')
     try {
-      setMe(await updateMe(name, bio))
+      show(await updateMe(name, bio, socials))
       setMsg('Saved.')
     } catch (err) {
       setError(errorText(err))
+    }
+  }
+
+  async function link(p: Provider) {
+    setLinkError('')
+    try {
+      await linkProvider(p) // the page goes to Google / X, and comes back here
+    } catch (err) {
+      setLinkError(errorText(err))
+    }
+  }
+
+  async function unlink(p: Provider) {
+    if (!window.confirm(`Unlink ${p === 'x' ? 'X' : 'Google'}? You won't be able to log in with it anymore.`)) return
+    setLinkError('')
+    try {
+      show(await unlinkProvider(p))
+    } catch (err) {
+      setLinkError(errorText(err))
     }
   }
 
@@ -273,22 +306,29 @@ export function AccountPage() {
       saveLogin(token, me!.username)
       setCurrent('')
       setPassword('')
-      setPwMsg('Password changed. You were logged out on your other devices.')
+      setPwMsg(me!.has_password ? 'Password changed. You were logged out on your other devices.' : 'Password set. You can now also log in with it.')
+      setMe({ ...me!, has_password: true })
     } catch (err) {
       setPwError(errorText(err))
     }
   }
 
   if (!me) return <main className="cm-page">{error && <p className="cm-error">{error}</p>}</main>
+  const linked = (p: Provider) => me.identities.find((i) => i.provider === p)
+  const shownProviders = (['google', 'x'] as const).filter((p) => providers.includes(p) || linked(p))
+
   return (
     <main className="cm-page cm-narrow">
       <h1>My account</h1>
+      {query.has('welcome') && <p className="cm-success">Welcome, @{me.username}! Add your name and your social accounts, then draw your first map.</p>}
       <p className="cm-muted">
-        @{me.username} · {me.email} ·{' '}
+        @{me.username}
+        {me.email && ` · ${me.email}`} ·{' '}
         <a href={`/u/${me.username}`} onClick={onLink}>
           my public profile
         </a>
       </p>
+
       <form className="cm-card cm-form" onSubmit={saveProfile}>
         <h2>Profile</h2>
         <label>
@@ -299,23 +339,72 @@ export function AccountPage() {
           About you
           <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={500} rows={3} dir="auto" />
         </label>
+        <div className="cm-section-title">Your social accounts (on your profile)</div>
+        {SOCIAL_SITES.map((site) => (
+          <label key={site} className="cm-social-input">
+            <span className="cm-social-name">
+              <BrandIcon icon={SITE_INFO[site].icon} /> {SITE_INFO[site].label}
+            </span>
+            <input
+              value={socials[site] ?? ''}
+              onChange={(e) => setSocials({ ...socials, [site]: e.target.value })}
+              placeholder={SITE_INFO[site].placeholder}
+              maxLength={200}
+              dir="ltr"
+            />
+          </label>
+        ))}
         {msg && <p className="cm-success">{msg}</p>}
         {error && <p className="cm-error">{error}</p>}
         <button className="cm-btn cm-btn-primary">Save profile</button>
       </form>
+
+      {shownProviders.length > 0 && (
+        <div className="cm-card cm-form">
+          <h2>Log in with</h2>
+          <p className="cm-muted cm-small">Link Google or X to log in with one click. A linked X account gets a ✓ next to it on your profile.</p>
+          {shownProviders.map((p) => {
+            const id = linked(p)
+            return (
+              <div key={p} className="cm-linked-row">
+                <BrandIcon icon={p === 'google' ? siGoogle : siX} size={20} color={p === 'google' ? `#${siGoogle.hex}` : undefined} />
+                <div className="cm-linked-text">
+                  <strong>{p === 'google' ? 'Google' : 'X'}</strong>
+                  <span className="cm-muted cm-small">{id ? (p === 'x' ? `@${id.handle}` : id.handle) || 'Linked' : 'Not linked'}</span>
+                </div>
+                {id ? (
+                  <button type="button" className="cm-btn cm-btn-small" onClick={() => unlink(p)}>
+                    Unlink
+                  </button>
+                ) : (
+                  <button type="button" className="cm-btn cm-btn-small cm-btn-primary" onClick={() => link(p)} disabled={!providers.includes(p)}>
+                    Link
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {linkError && <p className="cm-error">{linkError}</p>}
+        </div>
+      )}
+
       <form className="cm-card cm-form" onSubmit={savePassword}>
         <h2>Password</h2>
-        <label>
-          Current password
-          <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
-        </label>
+        {me.has_password ? (
+          <label>
+            Current password
+            <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+          </label>
+        ) : (
+          <p className="cm-muted cm-small">You log in with {me.identities.map((i) => (i.provider === 'x' ? 'X' : 'Google')).join(' / ')}. Choose a password to also log in with your username.</p>
+        )}
         <label>
           New password (at least 8 characters)
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={200} autoComplete="new-password" required />
         </label>
         {pwMsg && <p className="cm-success">{pwMsg}</p>}
         {pwError && <p className="cm-error">{pwError}</p>}
-        <button className="cm-btn">Change password</button>
+        <button className="cm-btn">{me.has_password ? 'Change password' : 'Set password'}</button>
       </form>
     </main>
   )

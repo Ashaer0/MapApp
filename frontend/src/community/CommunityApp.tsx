@@ -3,7 +3,7 @@ import { GlobalAds } from '../components/Ads'
 import Header from './Header'
 import { useLocation } from './router'
 import { loggedInAs } from './api'
-import { ForgotPage, LoginPage, RegisterPage, ResetPage, VerifyPage } from './AuthPages'
+import { ForgotPage, LoginPage, OAuthPage, RegisterPage, ResetPage, VerifyPage } from './AuthPages'
 import { AccountPage, GalleryPage, ProfilePage, StudioPage } from './ListPages'
 import EditorPage from './EditorPage'
 import ViewerPage from './ViewerPage'
@@ -15,14 +15,18 @@ export default function CommunityApp() {
   const path = loc.split('?')[0].replace(/\/+$/, '') || '/'
   const [, refresh] = useReducer((n: number) => n + 1, 0) // the header changes after a log in / out
 
-  const shared = path.match(/^\/m\/([A-Za-z0-9]+)$/)
+  // A share link opened on the site itself (when the backend is on the same address): go to the map
+  const shareLink = path.match(/^\/s\/([A-Za-z0-9]+)$/)
+  if (shareLink) window.history.replaceState(null, '', `/m/${shareLink[1]}`)
+  const shared = (shareLink && [path, shareLink[1]]) || path.match(/^\/m\/([A-Za-z0-9]+)$/)
   const profile = path.match(/^\/u\/([A-Za-z0-9_]+)$/)
   const edit = path.match(/^\/community\/studio\/(new|\d+)$/)
   const needsLogin = path === '/community/studio' || path === '/community/account' || Boolean(edit)
 
+  const ownTitle = Boolean(shared || profile) // those pages set the title themselves
   useEffect(() => {
-    if (!shared && !profile) document.title = 'Map makers — community maps'
-  }, [path, shared, profile])
+    if (!ownTitle) document.title = 'Map makers — community maps'
+  }, [path, ownTitle])
 
   // Pages for logged-in map makers only
   if (needsLogin && !loggedInAs()) {
@@ -52,6 +56,7 @@ export default function CommunityApp() {
   else if (path === '/community/verify') page = <VerifyPage onLogin={refresh} />
   else if (path === '/community/forgot') page = <ForgotPage />
   else if (path === '/community/reset') page = <ResetPage onLogin={refresh} />
+  else if (path === '/community/oauth') page = <OAuthPage onLogin={refresh} />
   else if (path === '/community/studio') page = <StudioPage />
   else if (path === '/community/account') page = <AccountPage />
   else page = <GalleryPage />

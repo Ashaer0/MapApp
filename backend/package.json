@@ -18,6 +18,7 @@
     "tag:news": "tsx scripts/tagNews.ts"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@tmcw/togeojson": "^5.8.1",
     "@xmldom/xmldom": "^0.8.15",
     "adm-zip": "^0.6.1",

@@ -4,7 +4,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection } from 'geojson'
 import { setupShapeLayers, showShapes } from '../map/shapesLayer'
-import { errorText, fetchSharedMap, loggedInAs, mapLink, type MapFull } from './api'
+import { errorText, fetchSharedMap, loggedInAs, type MapFull } from './api'
+import { ShareButtons } from './Social'
 import { onLink } from './router'
 import { fitToShapes, styleFor } from './mapStyles'
 
@@ -15,7 +16,6 @@ export default function ViewerPage({ slug }: { slug: string }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const [data, setData] = useState<MapFull | null>(null)
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
   const [open, setOpen] = useState(() => window.innerWidth > 600)
 
   useEffect(() => {
@@ -90,10 +90,8 @@ export default function ViewerPage({ slug }: { slug: string }) {
                   {data.description}
                 </p>
               )}
+              <ShareButtons slug={data.slug} title={data.title} />
               <div className="cm-card-actions">
-                <button type="button" className="cm-btn cm-btn-small" onClick={() => navigator.clipboard.writeText(mapLink(data.slug)).then(() => setCopied(true))}>
-                  {copied ? 'Link copied ✓' : 'Copy link'}
-                </button>
                 <a className="cm-btn cm-btn-small cm-btn-primary" href={loggedInAs() ? '/community/studio/new' : '/community/register'} onClick={onLink}>
                   Make your own map
                 </a>
