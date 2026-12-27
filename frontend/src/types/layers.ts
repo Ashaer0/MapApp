@@ -10,6 +10,10 @@ export interface Side {
   color: string // "#A52714" — legend dot + the editor's default color
 }
 
+// A layer without a side: a stand-in "side" for the editor (id 0), grey, in the layer's country
+export const NO_SIDE_COLOR = '#64748b'
+export const noSide = (country: string): Side => ({ id: 0, country_code: country, name: 'No side', color: NO_SIDE_COLOR })
+
 // What the admin sends to create a side (POST /api/sides).
 export interface NewSide {
   country: string // 2 letters
@@ -21,10 +25,10 @@ export interface NewSide {
 export interface MapLayer {
   id: number
   name: string // e.g. "Taiz front"
-  side_id: number
-  side_name: string // "Houthis"
-  side_color: string // "#A52714"
-  country_code: string // "YE" — comes from the side
+  side_id: number | null // null = a layer without a side
+  side_name: string | null // "Houthis"; null = no side
+  side_color: string // "#A52714"; grey for a layer without a side
+  country_code: string // "YE" — from the side, or the layer's own country when it has no side
   snapshot_date: string // "2026-10-24"
   hidden?: boolean // the admin hid it from the public map (only in the admin's list)
   geojson: FeatureCollection
@@ -34,8 +38,8 @@ export interface MapLayer {
 export interface LayerVersion {
   id: number
   name: string
-  side_id: number
-  side_name: string
+  side_id: number | null
+  side_name: string | null
   side_color: string
   country_code: string
   snapshot_date: string
@@ -53,7 +57,8 @@ export interface LayerVersion {
 export interface LayerImportInput {
   file: File
   name: string
-  sideId: number
+  sideId: number | null // null = no side: then country is sent
+  country: string // "YE": the country of a layer without a side
   date: string // "YYYY-MM-DD"
   note?: string
 }
@@ -61,7 +66,8 @@ export interface LayerImportInput {
 // What the map editor sends (POST /api/layers).
 export interface SaveLayerInput {
   name: string
-  side_id: number
+  side_id: number | null // null = no side: then country is needed
+  country?: string // "YE": the country of a layer without a side
   date: string // "YYYY-MM-DD"
   features: Feature[]
   note?: string // "what changed", optional
@@ -88,8 +94,8 @@ export interface TimelineDate {
 export interface TimelineVersion {
   id: number
   name: string
-  side_id: number
-  side_name: string
+  side_id: number | null
+  side_name: string | null
   side_color: string
   country_code: string
   snapshot_date: string // the date of this version ("last update")

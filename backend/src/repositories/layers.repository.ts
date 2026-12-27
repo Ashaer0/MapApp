@@ -42,11 +42,11 @@ export async function saveShapes(client: PoolClient, layerId: number, geojson: F
 // to_char returns the date as plain text ("2026-10-24") so it never shifts by timezone.
 export async function findLatest(includeHidden = false): Promise<MapLayer[]> {
   const { rows } = await db.query(
-    `SELECT l.id, l.name, l.side_id, s.name AS side_name, s.color AS side_color, s.country_code,
+    `SELECT l.id, l.name, l.side_id, s.name AS side_name, COALESCE(s.color, '#64748b') AS side_color, COALESCE(s.country_code, l.country_code) AS country_code,
             to_char(l.snapshot_date, 'YYYY-MM-DD') AS snapshot_date,
             l.name IN (SELECT name FROM hidden_layers) AS hidden
        FROM map_layers l
-       JOIN sides s ON s.id = l.side_id
+       LEFT JOIN sides s ON s.id = l.side_id
       WHERE l.snapshot_date = (SELECT MAX(m.snapshot_date) FROM map_layers m WHERE m.name = l.name)
         AND ($1 OR l.name NOT IN (SELECT name FROM hidden_layers)) -- $1 = true: keep the hidden ones too
       ORDER BY l.snapshot_date DESC`,
@@ -70,7 +70,7 @@ export async function findLatest(includeHidden = false): Promise<MapLayer[]> {
 // overlap count twice: it shows how much was drawn, and how it changed from one version to the next.
 export async function findVersions(): Promise<LayerVersion[]> {
   const { rows } = await db.query<LayerVersion>(
-    `SELECT l.id, l.name, l.side_id, s.name AS side_name, s.color AS side_color, s.country_code,
+    `SELECT l.id, l.name, l.side_id, s.name AS side_name, COALESCE(s.color, '#64748b') AS side_color, COALESCE(s.country_code, l.country_code) AS country_code,
             to_char(l.snapshot_date, 'YYYY-MM-DD') AS snapshot_date,
             f.shape_count, f.area_km2,
             l.name IN (SELECT name FROM hidden_layers) AS hidden,
@@ -78,7 +78,7 @@ export async function findVersions(): Promise<LayerVersion[]> {
             l.note, l.source, l.updated_at,
             (SELECT c.checked_at FROM layer_checks c WHERE c.name = l.name) AS checked_at
        FROM map_layers l
-       JOIN sides s ON s.id = l.side_id
+       LEFT JOIN sides s ON s.id = l.side_id
        JOIN admins a ON a.id = l.created_by
        CROSS JOIN LATERAL (
          SELECT COUNT(*)::int AS shape_count,
@@ -93,11 +93,11 @@ export async function findVersions(): Promise<LayerVersion[]> {
 // One version, with its full shapes, for the admin (compare two versions, put an old one back). null = no such version.
 export async function findVersion(id: number): Promise<(MapLayer & { note: string | null }) | null> {
   const { rows } = await db.query(
-    `SELECT l.id, l.name, l.side_id, s.name AS side_name, s.color AS side_color, s.country_code,
+    `SELECT l.id, l.name, l.side_id, s.name AS side_name, COALESCE(s.color, '#64748b') AS side_color, COALESCE(s.country_code, l.country_code) AS country_code,
             to_char(l.snapshot_date, 'YYYY-MM-DD') AS snapshot_date,
             l.name IN (SELECT name FROM hidden_layers) AS hidden, l.note
        FROM map_layers l
-       JOIN sides s ON s.id = l.side_id
+       LEFT JOIN sides s ON s.id = l.side_id
       WHERE l.id = $1`,
     [id],
   );
@@ -124,10 +124,11 @@ export async function findIdByNameAndDate(name: string, snapshotDate: string): P
   return rows[0]?.id ?? null;
 }
 
-// The side this layer name already belongs to, or null if the name is new.
-export async function findSideIdByName(name: string): Promise<number | null> {
-  const { rows } = await db.query('SELECT side_id FROM map_layers WHERE name = $1 LIMIT 1', [name]);
-  return rows[0]?.side_id ?? null;
+// Who this layer name already belongs to: its side (null = no side) and the country of a layer without a side.
+// null = the name is new.
+export async function findOwnerByName(name: string): Promise<{ side_id: number | null; country_code: string | null } | null> {
+  const { rows } = await db.query('SELECT side_id, country_code FROM map_layers WHERE name = $1 LIMIT 1', [name]);
+  return rows[0] ?? null;
 }
 
 // ---------- The timeline (‹ date ›) ----------
@@ -138,9 +139,9 @@ export async function findSideIdByName(name: string): Promise<number | null> {
 // e.g. [{ date: "2025-03-10", country_code: "YE" }, …], oldest first
 export async function findTimelineDates(): Promise<TimelineDate[]> {
   const { rows } = await db.query<TimelineDate>(
-    `SELECT DISTINCT to_char(l.snapshot_date, 'YYYY-MM-DD') AS date, s.country_code
+    `SELECT DISTINCT to_char(l.snapshot_date, 'YYYY-MM-DD') AS date, COALESCE(s.country_code, l.country_code) AS country_code
        FROM map_layers l
-       JOIN sides s ON s.id = l.side_id
+       LEFT JOIN sides s ON s.id = l.side_id
       WHERE l.name NOT IN (SELECT name FROM hidden_layers)
       ORDER BY date`,
   );
@@ -154,11 +155,11 @@ export async function findTimelineDates(): Promise<TimelineDate[]> {
 export async function findVersionsAt(date: string): Promise<TimelineVersion[]> {
   const { rows } = await db.query<TimelineVersion>(
     `SELECT DISTINCT ON (l.name)
-            l.id, l.name, l.side_id, s.name AS side_name, s.color AS side_color, s.country_code,
+            l.id, l.name, l.side_id, s.name AS side_name, COALESCE(s.color, '#64748b') AS side_color, COALESCE(s.country_code, l.country_code) AS country_code,
             to_char(l.snapshot_date, 'YYYY-MM-DD') AS snapshot_date,
             extract(epoch FROM l.updated_at)::bigint AS stamp
        FROM map_layers l
-       JOIN sides s ON s.id = l.side_id
+       LEFT JOIN sides s ON s.id = l.side_id
       WHERE l.snapshot_date <= $1
         AND l.name NOT IN (SELECT name FROM hidden_layers)
       ORDER BY l.name, l.snapshot_date DESC`,
@@ -170,11 +171,11 @@ export async function findVersionsAt(date: string): Promise<TimelineVersion[]> {
 // One version, if visitors may see it (not a hidden layer). null = no such version, or hidden.
 export async function findPublicVersion(id: number): Promise<TimelineVersion | null> {
   const { rows } = await db.query<TimelineVersion>(
-    `SELECT l.id, l.name, l.side_id, s.name AS side_name, s.color AS side_color, s.country_code,
+    `SELECT l.id, l.name, l.side_id, s.name AS side_name, COALESCE(s.color, '#64748b') AS side_color, COALESCE(s.country_code, l.country_code) AS country_code,
             to_char(l.snapshot_date, 'YYYY-MM-DD') AS snapshot_date,
             extract(epoch FROM l.updated_at)::bigint AS stamp
        FROM map_layers l
-       JOIN sides s ON s.id = l.side_id
+       LEFT JOIN sides s ON s.id = l.side_id
       WHERE l.id = $1
         AND l.name NOT IN (SELECT name FROM hidden_layers)`,
     [id],
@@ -203,13 +204,14 @@ export async function findSimplifiedShapes(id: number) {
 // A transaction must use one connection (client), not the pool.
 
 // Saves a new version with its shapes and returns its id.
-export async function insert(name: string, sideId: number, snapshotDate: string, geojson: FeatureCollection, createdBy: number, meta?: VersionMeta): Promise<number> {
+// sideId null = a layer without a side: then countryCode is its country (otherwise it comes from the side)
+export async function insert(name: string, sideId: number | null, countryCode: string | null, snapshotDate: string, geojson: FeatureCollection, createdBy: number, meta?: VersionMeta): Promise<number> {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      'INSERT INTO map_layers (name, side_id, snapshot_date, created_by) VALUES ($1, $2, $3, $4) RETURNING id',
-      [name, sideId, snapshotDate, createdBy],
+      'INSERT INTO map_layers (name, side_id, country_code, snapshot_date, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [name, sideId, sideId === null ? countryCode : null, snapshotDate, createdBy],
     );
     if (meta) await client.query('UPDATE map_layers SET note = $1, source = $2 WHERE id = $3', [meta.note, meta.source, rows[0].id]);
     await saveShapes(client, rows[0].id, geojson);

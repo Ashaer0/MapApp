@@ -18,6 +18,7 @@ import CompareMap from './admin/CompareMap'
 import LayerEditor from './admin/LayerEditor'
 import { changeBetween, km2, signedKm2, thumbnail } from './admin/layerShapes'
 import type { LayerVersion, Side } from '../types'
+import { noSide } from '../types/layers'
 
 interface Props {
   onLoggedOut: () => void
@@ -42,8 +43,8 @@ const SOURCE_LABEL: Record<string, string> = { drawn: 'drawn on the map', upload
 // One layer ("Taiz front"): all its saved versions, the newest first. The newest is the one on the map.
 interface Layer {
   name: string
-  side_id: number
-  side_name: string
+  side_id: number | null // null = no side
+  side_name: string | null
   side_color: string
   country_code: string
   hidden: boolean
@@ -138,7 +139,7 @@ export default function LayerImport({ onLoggedOut }: Props) {
 
   const term = search.trim().toLowerCase()
   const shown = layers
-    .filter((l) => (term ? l.name.toLowerCase().includes(term) || l.side_name.toLowerCase().includes(term) : l.country_code === current))
+    .filter((l) => (term ? l.name.toLowerCase().includes(term) || (l.side_name ?? '').toLowerCase().includes(term) : l.country_code === current))
     .sort((a, b) => Number(a.hidden) - Number(b.hidden) || b.versions[0].snapshot_date.localeCompare(a.versions[0].snapshot_date) || a.name.localeCompare(b.name))
 
   // Shown layers of this country that have not changed for a week, unless someone checked them since
@@ -150,7 +151,7 @@ export default function LayerImport({ onLoggedOut }: Props) {
     return age >= STALE_DAYS * DAY && now - checked >= STALE_DAYS * DAY
   })
 
-  const sideOf = (l: Layer) => sides.find((s) => s.id === l.side_id) ?? { id: l.side_id, name: l.side_name, color: l.side_color, country_code: l.country_code }
+  const sideOf = (l: Layer): Side => (l.side_id === null ? noSide(l.country_code) : (sides.find((s) => s.id === l.side_id) ?? { id: l.side_id, name: l.side_name ?? '', color: l.side_color, country_code: l.country_code }))
 
   // ---------- Actions ----------
 
@@ -179,13 +180,13 @@ export default function LayerImport({ onLoggedOut }: Props) {
 
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault()
-    if (!file || !sideId) return
+    if (!file || country.length !== 2) return
     setMessage('')
     setError('')
     const saveDate = pickedDate ?? todayText() // today = the moment of the click, not when the page was drawn
     setBusy(true)
     try {
-      const result = await importLayer({ file, name: name.trim(), sideId, date: saveDate, note: note.trim() || undefined })
+      const result = await importLayer({ file, name: name.trim(), sideId, country, date: saveDate, note: note.trim() || undefined })
       setMessage(`Saved "${name.trim()}" for ${showDate(saveDate)}: ${result.areas} areas, ${result.lines} lines, ${result.icons} icons.`)
       await load()
       setOpenCountry(sides.find((s) => s.id === sideId)?.country_code ?? country) // show it in its country
@@ -403,7 +404,7 @@ export default function LayerImport({ onLoggedOut }: Props) {
                       <bdi>{l.name}</bdi>
                     </h3>
                     <p className="fl-meta">
-                      {l.side_name} · {top.shape_count} shapes · as of {showDate(top.snapshot_date)}
+                      {l.side_name ?? 'No side'} · {top.shape_count} shapes · as of {showDate(top.snapshot_date)}
                     </p>
                     <p className={`fl-change${prev && !same && diff > 0 ? ' up' : ''}`}>
                       {!prev ? 'First version' : same ? `No change since ${showDate(prev.snapshot_date, true)}` : `${signedKm2(diff)} since ${showDate(prev.snapshot_date, true)}`}
@@ -521,7 +522,7 @@ export default function LayerImport({ onLoggedOut }: Props) {
               <button className="abtn" type="button" onClick={() => setUpload(null)}>
                 Cancel
               </button>
-              <button className="abtn primary" type="submit" disabled={busy || !sideId || !file}>
+              <button className="abtn primary" type="submit" disabled={busy || country.length !== 2 || !file}>
                 {busy ? 'Uploading…' : 'Upload and show on map'}
               </button>
             </div>
@@ -539,7 +540,8 @@ export default function LayerImport({ onLoggedOut }: Props) {
             onKeyDown={(e) => e.key === 'Escape' && setCreating(false)}
             onSubmit={(e) => {
               e.preventDefault()
-              const side = sides.find((s) => s.id === sideId)
+              // No side chosen = a layer of the country only
+              const side = sides.find((s) => s.id === sideId) ?? (country.length === 2 ? noSide(country) : undefined)
               if (!side || !name.trim()) return
               setCreating(false)
               setEditor({ name: name.trim(), side, isNew: true })
@@ -548,7 +550,7 @@ export default function LayerImport({ onLoggedOut }: Props) {
             <div className="amodal-head">
               <div className="t">
                 <h2 id="new-title">New layer</h2>
-                <p>Name it and choose whose it is, then draw it on the map.</p>
+                <p>Name it, choose its country and, if it has one, its side. Then draw it on the map.</p>
               </div>
               <button type="button" className="icon-btn" aria-label="Close" onClick={() => setCreating(false)}>
                 ✕
@@ -568,7 +570,7 @@ export default function LayerImport({ onLoggedOut }: Props) {
               <button className="abtn" type="button" onClick={() => setCreating(false)}>
                 Cancel
               </button>
-              <button className="abtn primary" type="submit" disabled={!name.trim() || !sideId || layers.some((l) => l.name.toLowerCase() === name.trim().toLowerCase())}>
+              <button className="abtn primary" type="submit" disabled={!name.trim() || country.length !== 2 || layers.some((l) => l.name.toLowerCase() === name.trim().toLowerCase())}>
                 Start drawing
               </button>
             </div>
@@ -625,7 +627,7 @@ function VersionsPanel({
       <div className="ev-panel-head">
         <div className="t">
           <small>
-            <bdi>{layer.name}</bdi> · {layer.side_name}
+            <bdi>{layer.name}</bdi> · {layer.side_name ?? 'No side'}
           </small>
           <h2>Versions</h2>
         </div>

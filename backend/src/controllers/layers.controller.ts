@@ -75,15 +75,15 @@ export async function getLayerVersions(_req: Request, res: Response, next: NextF
 }
 
 // POST /api/layers  (admin only, JSON) — shapes drawn in the map editor
-// Body: { name: "Taiz front", side_id: 1, date: "2026-10-29", features: [...] }
+// Body: { name: "Taiz front", side_id: 1, date: "2026-10-29", features: [...] }  (no side_id → country: "YE")
 export async function saveLayer(req: Request, res: Response, next: NextFunction) {
   try {
-    const { name, sideId, date } = readLayerFields(req.body);
+    const { name, sideId, country, date } = readLayerFields(req.body);
     const features = req.body?.features;
     if (!Array.isArray(features)) throw AppError.badRequest('features must be a list of shapes');
 
     const result = await layersService.saveLayer(
-      { name, sideId, snapshotDate: date, features, note: readNote(req.body) },
+      { name, sideId, country, snapshotDate: date, features, note: readNote(req.body) },
       res.locals.adminId,
     );
     res.status(result.replaced ? 200 : 201).json(result);
@@ -93,7 +93,7 @@ export async function saveLayer(req: Request, res: Response, next: NextFunction)
 }
 
 // POST /api/layers/import  (admin only, multipart form)
-// Fields: file (.kml/.kmz), name (e.g. "Taiz front"), side_id (e.g. 1), date ("YYYY-MM-DD")
+// Fields: file (.kml/.kmz), name (e.g. "Taiz front"), side_id (e.g. 1, optional: without it, country "YE"), date ("YYYY-MM-DD")
 export async function importLayer(req: Request, res: Response, next: NextFunction) {
   try {
     const file = req.file; // added by multer
@@ -104,9 +104,9 @@ export async function importLayer(req: Request, res: Response, next: NextFunctio
       throw AppError.badRequest('Only .kml and .kmz files are allowed');
     }
 
-    const { name, sideId, date } = readLayerFields(req.body);
+    const { name, sideId, country, date } = readLayerFields(req.body);
     const result = await layersService.importLayer(
-      { file: file.buffer, fileName, name, sideId, snapshotDate: date, note: readNote(req.body) },
+      { file: file.buffer, fileName, name, sideId, country, snapshotDate: date, note: readNote(req.body) },
       res.locals.adminId,
     );
     res.status(result.replaced ? 200 : 201).json(result);
@@ -187,16 +187,23 @@ function readNote(body: any): string | null {
 }
 
 // Layer name, side and date are needed for both upload and save. Throws 400 if they are wrong.
-function readLayerFields(body: any): { name: string; sideId: number; date: string } {
+// The side is optional: without one, the layer needs its country (country: "YE").
+function readLayerFields(body: any): { name: string; sideId: number | null; country: string | null; date: string } {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   if (name.length < 1 || name.length > 150) {
     throw AppError.badRequest('Layer name is required (max 150 characters)');
   }
 
   // Number(): a form upload sends "1" as text, the editor sends 1 as a number
-  const sideId = Number(body?.side_id);
-  if (!Number.isInteger(sideId) || sideId < 1) {
-    throw AppError.badRequest('Choose a side');
+  const rawSide = body?.side_id;
+  const noSide = rawSide === undefined || rawSide === null || rawSide === '' || rawSide === 'null';
+  const sideId = noSide ? null : Number(rawSide);
+  if (sideId !== null && (!Number.isInteger(sideId) || sideId < 1)) {
+    throw AppError.badRequest('This side does not exist');
+  }
+  const country = typeof body?.country === 'string' ? body.country.trim().toUpperCase() : '';
+  if (sideId === null && !/^[A-Z]{2}$/.test(country)) {
+    throw AppError.badRequest('Choose the country of the layer');
   }
 
   const date = typeof body?.date === 'string' ? body.date : '';
@@ -208,5 +215,5 @@ function readLayerFields(body: any): { name: string; sideId: number; date: strin
     throw AppError.badRequest('date cannot be in the future');
   }
 
-  return { name, sideId, date };
+  return { name, sideId, country: sideId === null ? country : null, date };
 }

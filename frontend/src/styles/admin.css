@@ -1120,3 +1120,8 @@
 .history-form .row label.grow {
   flex: 1 1 200px;
 }
+/* "(optional)" after a field's name, e.g. Side (optional) in the layer forms */
+.optional {
+  font-weight: 400;
+  color: var(--ink-muted, #5b6670);
+}

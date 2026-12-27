@@ -72,8 +72,8 @@ export function sidesInCountry(layers: MapLayer[], country: string): LegendSide[
   if (country === ALL) return []
   const found = new Map<number, LegendSide>()
   for (const l of layers) {
-    if (l.country_code !== country) continue
-    const side = found.get(l.side_id) ?? { id: l.side_id, name: l.side_name, color: l.side_color, layers: [] }
+    if (l.country_code !== country || l.side_id === null) continue // a layer without a side has no row in the key
+    const side = found.get(l.side_id) ?? { id: l.side_id, name: l.side_name ?? '', color: l.side_color, layers: [] }
     side.layers.push(l.name)
     found.set(l.side_id, side)
   }
