@@ -63,7 +63,7 @@ const EXTRA: { tab: Tab; min: Role; hash: string }[] = [
   { tab: 'account', min: 'writer', hash: 'account' },
 ]
 // These fill the width; the others keep their centred cards
-const FULL: Tab[] = ['dashboard', 'list', 'review']
+const FULL: Tab[] = ['dashboard', 'list', 'review', 'frontlines']
 
 function tabFromHash(): Tab | null {
   const h = window.location.hash.slice(1)

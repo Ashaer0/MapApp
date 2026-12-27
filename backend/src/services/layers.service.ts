@@ -1,6 +1,6 @@
 import * as layersRepository from '../repositories/layers.repository';
 import * as sidesRepository from '../repositories/sides.repository';
-import type { ImportLayerInput, SaveLayerInput, SaveLayerResult } from '../types/layers.types';
+import type { ImportLayerInput, SaveLayerInput, SaveLayerResult, VersionMeta } from '../types/layers.types';
 import { AppError } from '../utils/AppError';
 import { createHash } from 'node:crypto';
 import { db } from '../config/db';
@@ -69,13 +69,41 @@ export async function importLayer(input: ImportLayerInput, adminId: number): Pro
   const icons = fileIcons(input.file, input.fileName);
   const withIcons = icons.count > 0 ? cleanShapes(await icons.markPins(db, features)) : shapes;
 
-  return saveVersion(input.name, input.sideId, input.snapshotDate, withIcons, adminId);
+  return saveVersion(input.name, input.sideId, input.snapshotDate, withIcons, adminId, { note: input.note, source: 'upload' });
 }
 
 // Shapes drawn in the map editor → one version of the layer
 export async function saveLayer(input: SaveLayerInput, adminId: number): Promise<SaveLayerResult> {
   const shapes = cleanShapes(input.features);
-  return saveVersion(input.name, input.sideId, input.snapshotDate, shapes, adminId);
+  return saveVersion(input.name, input.sideId, input.snapshotDate, shapes, adminId, { note: input.note, source: 'drawn' });
+}
+
+// An old version becomes the current one again: its shapes are saved as a new version dated today
+// (or replace today's version). The old one stays in the list, like every other version.
+export async function restoreVersion(id: number, adminId: number): Promise<SaveLayerResult & { date: string }> {
+  const old = await layersRepository.findVersion(id);
+  if (!old) throw AppError.notFound('Layer version not found');
+  const today = new Date().toISOString().slice(0, 10);
+  if (old.snapshot_date === today) throw AppError.badRequest('This version is already the one dated today');
+  const shapes = cleanShapes(old.geojson.features);
+  const result = await saveVersion(old.name, old.side_id, today, shapes, adminId, {
+    note: `Put back the version of ${old.snapshot_date}`,
+    source: 'restore',
+  });
+  return { ...result, date: today };
+}
+
+// One version with all its shapes, for the admin (compare, preview)
+export async function getVersion(id: number) {
+  const version = await layersRepository.findVersion(id);
+  if (!version) throw AppError.notFound('Layer version not found');
+  return version;
+}
+
+// "Still right": the Frontlines screen stops warning that this layer has not changed
+export async function markChecked(name: string, adminId: number) {
+  if (!(await layersRepository.nameExists(name))) throw AppError.notFound('Layer not found');
+  await layersRepository.setChecked(name, adminId);
 }
 
 // Used by both: same name + same date → replace that version. Otherwise → new version.
@@ -85,6 +113,7 @@ async function saveVersion(
   snapshotDate: string,
   shapes: CleanShapes,
   adminId: number,
+  meta: VersionMeta,
 ): Promise<SaveLayerResult> {
   if (shapes.features.length === 0) throw AppError.badRequest('There are no shapes to save');
 
@@ -104,9 +133,9 @@ async function saveVersion(
   let id = await layersRepository.findIdByNameAndDate(name, snapshotDate);
   const replaced = id !== null;
   if (id !== null) {
-    await layersRepository.replaceShapes(id, geojson, adminId);
+    await layersRepository.replaceShapes(id, geojson, adminId, meta);
   } else {
-    id = await layersRepository.insert(name, sideId, snapshotDate, geojson, adminId);
+    id = await layersRepository.insert(name, sideId, snapshotDate, geojson, adminId, meta);
   }
 
   clearLayersCache(); // the public map must show the new version

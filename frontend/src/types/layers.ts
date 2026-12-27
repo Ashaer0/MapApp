@@ -42,6 +42,11 @@ export interface LayerVersion {
   shape_count: number
   hidden: boolean // the admin hid this layer from the public map
   created_by_username: string
+  note: string | null // "what changed", written when saving
+  source: 'drawn' | 'upload' | 'restore' | null // how it was made; null = older, or the Import map tab
+  area_km2: number // the areas added up, in km²
+  updated_at: string // when it was saved
+  checked_at: string | null // when someone last confirmed the layer is still right
 }
 
 // What the admin sends to upload a layer.
@@ -50,6 +55,7 @@ export interface LayerImportInput {
   name: string
   sideId: number
   date: string // "YYYY-MM-DD"
+  note?: string
 }
 
 // What the map editor sends (POST /api/layers).
@@ -58,6 +64,7 @@ export interface SaveLayerInput {
   side_id: number
   date: string // "YYYY-MM-DD"
   features: Feature[]
+  note?: string // "what changed", optional
 }
 
 // What a save or upload did (POST /api/layers and /api/layers/import).

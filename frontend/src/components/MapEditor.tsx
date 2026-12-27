@@ -13,6 +13,7 @@ import GisTools from './GisTools'
 import { TACTICAL_TYPES } from '../map/tactical'
 import { ECHELONS } from '../map/milsymbols'
 import type { MapLayer, Side } from '../types'
+import { areaKm2, km2, signedKm2 } from './admin/layerShapes'
 
 interface Props {
   map: maplibregl.Map
@@ -21,6 +22,11 @@ interface Props {
   onSaved: () => Promise<void> // reloads the public map's layers after a save / hide / show
   bases: [number, number][] // [lng, lat] of the bases and events, for the GIS tools ("count inside")
   events: [number, number][]
+  // The admin's layer editor (Frontlines → Edit on map): open this layer at once (an existing one, or a new
+  // name with its side), and call onDone when it is saved or left. Without it: the panel on the public map.
+  startLayer?: { name: string; side: Side }
+  onDone?: (saved: boolean) => void
+  onDirty?: (changed: boolean) => void // there are changes not saved yet (to warn before leaving)
 }
 
 // 'gis' = a GIS tool (pick, box select, measure, split) is using the map
@@ -58,13 +64,17 @@ function todayText(): string {
 }
 
 // The admin's editing panel on the map. Only shown when an admin is logged in.
-export default function MapEditor({ map, country: tabCountry, onEditingChange, onSaved, bases, events }: Props) {
+export default function MapEditor({ map, country: tabCountry, onEditingChange, onSaved, bases, events, startLayer, onDone, onDirty }: Props) {
   const drawRef = useRef<TerraDraw | null>(null)
   const toolRef = useRef<Tool>('select') // the 'finish' event needs the current tool
   const colorRef = useRef(DEFAULT_COLOR) // the side's color, for new shapes (the 'finish' event needs it too)
   const keptRef = useRef<GeoJSONStoreFeatures[]>([]) // shapes Terra Draw can't edit: saved unchanged
   const dblClickRef = useRef<(() => void) | null>(null) // the double-click listener, to remove it when editing stops
   const justDrawnRef = useRef(false) // true while selecting a shape that was just drawn (don't zoom then)
+  const startRef = useRef({ km2: 0, shapes: 0 }) // the layer as it was when opened: for "+18 km², 2 shapes" before saving
+  const startedRef = useRef(false) // startLayer was opened (only once)
+  const [note, setNote] = useState('') // "what changed", saved with the version
+  const [layersLoaded, setLayersLoaded] = useState(false)
 
   const [layers, setLayers] = useState<MapLayer[]>([]) // every layer, hidden ones too (the public map has only the shown ones)
   const [editing, setEditing] = useState<string | null>(null) // name of the layer being edited
@@ -84,8 +94,18 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  // If the page closes while editing, remove the drawing tool from the map
-  useEffect(() => () => drawRef.current?.stop(), [])
+  // If the page closes while editing, remove the drawing tool from the map. The admin's layer editor removes
+  // its map first, and the drawing tool then can't find its sources: nothing is left to clean up then.
+  useEffect(
+    () => () => {
+      try {
+        drawRef.current?.stop()
+      } catch {
+        // the map is already gone
+      }
+    },
+    [],
+  )
 
   // The sides, for the country → side choice
   useEffect(() => {
@@ -99,6 +119,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
   async function loadLayers() {
     try {
       setLayers(await fetchAllLayers())
+      setLayersLoaded(true)
     } catch (err) {
       setError(isUnauthorized(err) ? 'Your login expired. Log in again on /admin.' : getErrorMessage(err))
     }
@@ -154,6 +175,8 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     draw.start()
 
     // Put the layer's shapes into the editor. Shapes Terra Draw refuses (e.g. areas with holes) are kept aside.
+    startRef.current = { km2: areaKm2(layer?.geojson.features ?? []), shapes: layer?.geojson.features.length ?? 0 }
+    setNote('')
     const features = toDrawFeatures(layer?.geojson.features ?? [], () => draw.getFeatureId())
     const results = draw.addFeatures(features)
     keptRef.current = features.filter((_, i) => !results[i].valid)
@@ -279,10 +302,11 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     setBusy(true)
     setError('')
     try {
-      const result = await saveLayer({ name: editing, side_id: sideId, date: saveDate, features })
+      const result = await saveLayer({ name: editing, side_id: sideId, date: saveDate, features, note: note.trim() || undefined })
       await reloadAll() // reload the layers, so the map shows the new version
       stopEditing()
       setMessage(`${result.replaced ? 'Replaced' : 'Saved'} "${editing}" for ${saveDate}.`)
+      onDone?.(true)
     } catch (err) {
       // Login expired: keep the drawing, so nothing is lost
       if (isUnauthorized(err)) setError('Your login expired. Log in again on /admin in a new tab, then click Save again.')
@@ -296,7 +320,22 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     if (changed && !window.confirm('Leave without saving? Your changes will be lost.')) return
     stopEditing()
     setMessage('')
+    onDone?.(false)
   }
+
+  // Tell the layer editor when there is something to lose
+  useEffect(() => {
+    onDirty?.(changed && editing !== null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changed, editing])
+
+  // The admin's layer editor: open its layer as soon as the layers are here (once)
+  useEffect(() => {
+    if (!startLayer || startedRef.current || !layersLoaded) return
+    startedRef.current = true
+    startEditing(startLayer.name, startLayer.side)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layersLoaded])
 
   // ---------- Not editing: the open country's layers ----------
   if (!editing) {
@@ -592,11 +631,32 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
         </div>
       )}
 
-      {/* Save */}
-      <div className="editor-section">
+      {/* Save: what changed since the layer was opened, the date it shows, and an optional note */}
+      <div className="editor-section editor-save">
+        {changed && drawRef.current && (() => {
+          const now = [...fromDraw(drawRef.current.getSnapshot()), ...fromDraw(keptRef.current)]
+          const nowKm2 = areaKm2(now)
+          const shapeDiff = now.length - startRef.current.shapes
+          return (
+            <div className="editor-summary" aria-live="polite">
+              <span>
+                <strong>{signedKm2(nowKm2 - startRef.current.km2)}</strong> area ({km2(nowKm2)} now)
+              </span>
+              <span>
+                <strong>{shapeDiff === 0 ? 'Same' : `${shapeDiff > 0 ? '+' : '−'}${Math.abs(shapeDiff)}`}</strong> {Math.abs(shapeDiff) === 1 ? 'shape' : 'shapes'} ({now.length} now)
+              </span>
+            </div>
+          )
+        })()}
         <label>
           Date this map shows
           <input type="date" value={date} max={todayText()} onChange={(e) => setPickedDate(e.target.value || null)} />
+        </label>
+        <label>
+          <span>
+            What changed <span className="editor-note" style={{ display: 'inline' }}>(optional, for the team)</span>
+          </span>
+          <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Advance west of the town after the 25 Dec reports." dir="auto" />
         </label>
         {error && <p className="error">{error}</p>}
         <div className="editor-actions">

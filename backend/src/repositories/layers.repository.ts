@@ -1,7 +1,7 @@
 import type { FeatureCollection } from 'geojson';
 import type { PoolClient } from 'pg';
 import { db } from '../config/db';
-import type { LayerVersion, MapLayer, TimelineDate, TimelineVersion } from '../types/layers.types';
+import type { LayerVersion, MapLayer, TimelineDate, TimelineVersion, VersionMeta } from '../types/layers.types';
 
 
 // ---------- Shapes ----------
@@ -66,19 +66,56 @@ export async function findLatest(includeHidden = false): Promise<MapLayer[]> {
 }
 
 // Every version of every layer (for the admin list). shape_count = how many shapes it has, hidden = the admin hid this layer.
+// area_km2 = the areas added up (ST_Dimension 2 = areas; geography = on the real Earth, in m²). Areas that
+// overlap count twice: it shows how much was drawn, and how it changed from one version to the next.
 export async function findVersions(): Promise<LayerVersion[]> {
   const { rows } = await db.query<LayerVersion>(
     `SELECT l.id, l.name, l.side_id, s.name AS side_name, s.color AS side_color, s.country_code,
             to_char(l.snapshot_date, 'YYYY-MM-DD') AS snapshot_date,
-            (SELECT COUNT(*) FROM map_layer_features f WHERE f.layer_id = l.id) AS shape_count,
+            f.shape_count, f.area_km2,
             l.name IN (SELECT name FROM hidden_layers) AS hidden,
-            a.username AS created_by_username
+            a.username AS created_by_username,
+            l.note, l.source, l.updated_at,
+            (SELECT c.checked_at FROM layer_checks c WHERE c.name = l.name) AS checked_at
        FROM map_layers l
        JOIN sides s ON s.id = l.side_id
        JOIN admins a ON a.id = l.created_by
+       CROSS JOIN LATERAL (
+         SELECT COUNT(*)::int AS shape_count,
+                COALESCE(SUM(ST_Area(geom::geography)) FILTER (WHERE ST_Dimension(geom) = 2), 0) / 1e6 AS area_km2
+           FROM map_layer_features WHERE layer_id = l.id
+       ) f
       ORDER BY l.name COLLATE natural_sort, l.snapshot_date DESC`,
   );
-  return rows;
+  return rows.map((r) => ({ ...r, area_km2: Number(r.area_km2) }));
+}
+
+// One version, with its full shapes, for the admin (compare two versions, put an old one back). null = no such version.
+export async function findVersion(id: number): Promise<(MapLayer & { note: string | null }) | null> {
+  const { rows } = await db.query(
+    `SELECT l.id, l.name, l.side_id, s.name AS side_name, s.color AS side_color, s.country_code,
+            to_char(l.snapshot_date, 'YYYY-MM-DD') AS snapshot_date,
+            l.name IN (SELECT name FROM hidden_layers) AS hidden, l.note
+       FROM map_layers l
+       JOIN sides s ON s.id = l.side_id
+      WHERE l.id = $1`,
+    [id],
+  );
+  if (!rows[0]) return null;
+  const shapes = await findShapes([id]);
+  return {
+    ...rows[0],
+    geojson: { type: 'FeatureCollection', features: shapes.map((s) => ({ type: 'Feature', properties: s.properties, geometry: s.geometry })) },
+  };
+}
+
+// "This layer is still right": remembered until its next version
+export async function setChecked(name: string, adminId: number): Promise<void> {
+  await db.query(
+    `INSERT INTO layer_checks (name, checked_at, checked_by) VALUES ($1, now(), $2)
+     ON CONFLICT (name) DO UPDATE SET checked_at = now(), checked_by = $2`,
+    [name, adminId],
+  );
 }
 
 // The id of the version with this name + date, or null if there is none.
@@ -166,7 +203,7 @@ export async function findSimplifiedShapes(id: number) {
 // A transaction must use one connection (client), not the pool.
 
 // Saves a new version with its shapes and returns its id.
-export async function insert(name: string,sideId: number, snapshotDate: string, geojson: FeatureCollection, createdBy: number,): Promise<number> {
+export async function insert(name: string, sideId: number, snapshotDate: string, geojson: FeatureCollection, createdBy: number, meta?: VersionMeta): Promise<number> {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -174,6 +211,7 @@ export async function insert(name: string,sideId: number, snapshotDate: string, 
       'INSERT INTO map_layers (name, side_id, snapshot_date, created_by) VALUES ($1, $2, $3, $4) RETURNING id',
       [name, sideId, snapshotDate, createdBy],
     );
+    if (meta) await client.query('UPDATE map_layers SET note = $1, source = $2 WHERE id = $3', [meta.note, meta.source, rows[0].id]);
     await saveShapes(client, rows[0].id, geojson);
     await client.query('COMMIT');
     return rows[0].id;
@@ -186,7 +224,7 @@ export async function insert(name: string,sideId: number, snapshotDate: string, 
 }
 
 // Same name + date uploaded again: delete the old shapes, save the new ones.
-export async function replaceShapes(id: number, geojson: FeatureCollection, createdBy: number): Promise<void> {
+export async function replaceShapes(id: number, geojson: FeatureCollection, createdBy: number, meta?: VersionMeta): Promise<void> {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -194,6 +232,7 @@ export async function replaceShapes(id: number, geojson: FeatureCollection, crea
     await saveShapes(client, id, geojson);
     // updated_at: the version's shapes changed, so its address for the timeline changes too (see timeline.sql)
     await client.query('UPDATE map_layers SET created_by = $1, updated_at = now() WHERE id = $2', [createdBy, id]);
+    if (meta) await client.query('UPDATE map_layers SET note = $1, source = $2 WHERE id = $3', [meta.note, meta.source, id]);
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
