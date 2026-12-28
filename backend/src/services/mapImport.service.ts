@@ -264,8 +264,8 @@ export async function importMap(input: ImportMapInput, adminId: number): Promise
   }
   // A layer name always stays with the same side (like the Frontlines tab)
   for (const layer of layers.values()) {
-    const nameSideId = await layersRepository.findSideIdByName(layer.name);
-    if (nameSideId !== null && nameSideId !== layer.sideId) {
+    const owner = await layersRepository.findOwnerByName(layer.name);
+    if (owner && owner.side_id !== layer.sideId) {
       throw AppError.conflict(`The layer "${layer.name}" already belongs to another side. Use a different layer name.`);
     }
   }

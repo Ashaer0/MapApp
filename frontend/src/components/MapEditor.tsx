@@ -13,6 +13,7 @@ import GisTools from './GisTools'
 import { TACTICAL_TYPES } from '../map/tactical'
 import { ECHELONS } from '../map/milsymbols'
 import type { MapLayer, Side } from '../types'
+import { noSide } from '../types/layers'
 import { areaKm2, km2, signedKm2 } from './admin/layerShapes'
 
 interface Props {
@@ -141,7 +142,8 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     }
   }
 
-  const side = sides.find((s) => s.id === sideId)
+  // No side chosen = a layer without a side (needs the country only)
+  const side = sides.find((s) => s.id === sideId) ?? (country.length === 2 ? noSide(country) : undefined)
 
 
   function chooseTool(next: Tool) {
@@ -291,7 +293,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
   }
 
   async function save() {
-    if (!drawRef.current || !editing || !sideId) return
+    if (!drawRef.current || !editing || sideId === null) return
     const features = [...fromDraw(drawRef.current.getSnapshot()), ...fromDraw(keptRef.current)]
     if (features.length === 0) {
       setError('Draw at least one shape before saving.')
@@ -302,7 +304,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     setBusy(true)
     setError('')
     try {
-      const result = await saveLayer({ name: editing, side_id: sideId, date: saveDate, features, note: note.trim() || undefined })
+      const result = await saveLayer({ name: editing, side_id: sideId || null, country: sideId ? undefined : country, date: saveDate, features, note: note.trim() || undefined })
       await reloadAll() // reload the layers, so the map shows the new version
       stopEditing()
       setMessage(`${result.replaced ? 'Replaced' : 'Saved'} "${editing}" for ${saveDate}.`)
@@ -343,8 +345,8 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     const exists = layers.some((l) => l.name.toLowerCase() === pick.trim().toLowerCase())
     const countryLayers = layers.filter((l) => l.country_code === tabCountry)
     // Grouped by side: { "Houthis": [layer, layer], … }
-    const bySide = new Map<number, MapLayer[]>()
-    for (const l of countryLayers) bySide.set(l.side_id, [...(bySide.get(l.side_id) ?? []), l])
+    const bySide = new Map<number, MapLayer[]>() // 0 = layers without a side
+    for (const l of countryLayers) bySide.set(l.side_id ?? 0, [...(bySide.get(l.side_id ?? 0) ?? []), l])
 
     return (
       <div className="map-panel editor">
@@ -356,9 +358,9 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
           <>
             <div className="editor-note">{countryName(tabCountry)}: {countryLayers.length} layers</div>
             {[...bySide.values()].map((sideLayers) => (
-              <div key={sideLayers[0].side_id} className="editor-side">
+              <div key={sideLayers[0].side_id ?? 0} className="editor-side">
                 <div className="editor-side-name">
-                  <span className="side-dot" style={{ background: sideLayers[0].side_color }} /> {sideLayers[0].side_name}
+                  <span className="side-dot" style={{ background: sideLayers[0].side_color }} /> {sideLayers[0].side_name ?? 'No side'}
                 </div>
                 {sideLayers
                   .sort((a, b) => a.name.localeCompare(b.name))
@@ -376,7 +378,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
                       </button>
                       <button
                         className="btn btn-small btn-ghost"
-                        onClick={() => startEditing(l.name, sides.find((s) => s.id === l.side_id))}
+                        onClick={() => startEditing(l.name, l.side_id === null ? noSide(l.country_code) : sides.find((s) => s.id === l.side_id))}
                       >
                         Edit
                       </button>

@@ -87,7 +87,8 @@ export async function importLayer(input: LayerImportInput): Promise<SaveLayerRes
   const form = new FormData()
   form.append('file', input.file)
   form.append('name', input.name)
-  form.append('side_id', String(input.sideId))
+  if (input.sideId) form.append('side_id', String(input.sideId))
+  else form.append('country', input.country)
   form.append('date', input.date)
   if (input.note) form.append('note', input.note)
 

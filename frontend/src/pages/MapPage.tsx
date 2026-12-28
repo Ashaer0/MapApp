@@ -407,7 +407,7 @@ export default function MapPage() {
           !historyMode &&
           l.name !== editingName &&
           inCountry(l.country_code, country) &&
-          !hiddenSides.includes(l.side_id) &&
+          (l.side_id === null || !hiddenSides.includes(l.side_id)) &&
           !hiddenLayers.includes(l.name),
       )
       .map((l) => ({

@@ -4,10 +4,10 @@ import type { FeatureCollection } from 'geojson';
 export interface MapLayer {
   id: number;
   name: string; // e.g. "Taiz front"
-  side_id: number;
-  side_name: string; // "Houthis"
-  side_color: string; // "#A52714"
-  country_code: string; // "YE" — comes from the side
+  side_id: number | null; // null = a layer without a side
+  side_name: string | null; // "Houthis"; null = no side
+  side_color: string; // "#A52714"; grey for a layer without a side
+  country_code: string; // "YE" — from the side, or the layer's own country when it has no side
   snapshot_date: string; // "2026-10-24" — the date this version shows
   hidden: boolean; // the admin hid it (only the admin's list has hidden layers)
   geojson: FeatureCollection;
@@ -17,8 +17,8 @@ export interface MapLayer {
 export interface LayerVersion {
   id: number;
   name: string;
-  side_id: number;
-  side_name: string;
+  side_id: number | null;
+  side_name: string | null;
   side_color: string;
   country_code: string;
   snapshot_date: string;
@@ -43,7 +43,8 @@ export interface VersionMeta {
 // What the map editor sends: shapes drawn on the map (POST /api/layers).
 export interface SaveLayerInput {
   name: string;
-  sideId: number;
+  sideId: number | null; // null = no side: then country is needed
+  country: string | null; // the country of a layer without a side, e.g. "YE"
   snapshotDate: string; // "YYYY-MM-DD"
   features: unknown[]; // checked and cleaned by utils/shapes.ts before saving
   note: string | null;
@@ -54,7 +55,8 @@ export interface ImportLayerInput {
   file: Buffer;
   fileName: string;
   name: string;
-  sideId: number;
+  sideId: number | null; // null = no side: then country is needed
+  country: string | null; // the country of a layer without a side, e.g. "YE"
   snapshotDate: string; // "YYYY-MM-DD"
   note: string | null;
 }
@@ -79,8 +81,8 @@ export interface TimelineDate {
 export interface TimelineVersion {
   id: number;
   name: string;
-  side_id: number;
-  side_name: string;
+  side_id: number | null;
+  side_name: string | null;
   side_color: string;
   country_code: string;
   snapshot_date: string; // the date of this version ("last update")

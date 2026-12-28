@@ -32,7 +32,7 @@ export async function liveMapShapes(country: string, layers: SiteLayer[]): Promi
             // The side's colour when the shape has none of its own
             ...(isArea ? { fill: p.fill ?? layer.side_color, stroke: p.stroke ?? layer.side_color, 'fill-opacity': p['fill-opacity'] ?? 0.35 } : { stroke: p.stroke ?? layer.side_color }),
             name: p.name ?? layer.name,
-            layer: `Frontlines: ${layer.side_name}`,
+            layer: layer.side_name ? `Frontlines: ${layer.side_name}` : `Frontlines: ${layer.name}`,
           },
         })
       }

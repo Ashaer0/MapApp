@@ -69,13 +69,13 @@ export async function importLayer(input: ImportLayerInput, adminId: number): Pro
   const icons = fileIcons(input.file, input.fileName);
   const withIcons = icons.count > 0 ? cleanShapes(await icons.markPins(db, features)) : shapes;
 
-  return saveVersion(input.name, input.sideId, input.snapshotDate, withIcons, adminId, { note: input.note, source: 'upload' });
+  return saveVersion(input.name, input.sideId, input.country, input.snapshotDate, withIcons, adminId, { note: input.note, source: 'upload' });
 }
 
 // Shapes drawn in the map editor → one version of the layer
 export async function saveLayer(input: SaveLayerInput, adminId: number): Promise<SaveLayerResult> {
   const shapes = cleanShapes(input.features);
-  return saveVersion(input.name, input.sideId, input.snapshotDate, shapes, adminId, { note: input.note, source: 'drawn' });
+  return saveVersion(input.name, input.sideId, input.country, input.snapshotDate, shapes, adminId, { note: input.note, source: 'drawn' });
 }
 
 // An old version becomes the current one again: its shapes are saved as a new version dated today
@@ -86,7 +86,7 @@ export async function restoreVersion(id: number, adminId: number): Promise<SaveL
   const today = new Date().toISOString().slice(0, 10);
   if (old.snapshot_date === today) throw AppError.badRequest('This version is already the one dated today');
   const shapes = cleanShapes(old.geojson.features);
-  const result = await saveVersion(old.name, old.side_id, today, shapes, adminId, {
+  const result = await saveVersion(old.name, old.side_id, old.side_id === null ? old.country_code : null, today, shapes, adminId, {
     note: `Put back the version of ${old.snapshot_date}`,
     source: 'restore',
   });
@@ -107,9 +107,11 @@ export async function markChecked(name: string, adminId: number) {
 }
 
 // Used by both: same name + same date → replace that version. Otherwise → new version.
+// sideId null = a layer without a side: countryCode is then its country.
 async function saveVersion(
   name: string,
-  sideId: number,
+  sideId: number | null,
+  countryCode: string | null,
   snapshotDate: string,
   shapes: CleanShapes,
   adminId: number,
@@ -117,14 +119,25 @@ async function saveVersion(
 ): Promise<SaveLayerResult> {
   if (shapes.features.length === 0) throw AppError.badRequest('There are no shapes to save');
 
-  // 1. The side must exist
-  const side = await sidesRepository.findById(sideId);
-  if (!side) throw AppError.badRequest('This side does not exist');
+  // 1. The side, if one was chosen, must exist
+  if (sideId !== null) {
+    const side = await sidesRepository.findById(sideId);
+    if (!side) throw AppError.badRequest('This side does not exist');
+  } else if (!countryCode) {
+    throw AppError.badRequest('Choose the country of the layer');
+  }
 
-  // 2. A layer name always stays with the same side
-  const nameSideId = await layersRepository.findSideIdByName(name);
-  if (nameSideId !== null && nameSideId !== sideId) {
-    throw AppError.conflict(`"${name}" already belongs to another side. Use a different layer name.`);
+  // 2. A layer name always stays with the same side (or with no side, in the same country)
+  const owner = await layersRepository.findOwnerByName(name);
+  if (owner && owner.side_id !== sideId) {
+    throw AppError.conflict(
+      owner.side_id === null
+        ? `"${name}" is a layer without a side. Save it without a side, or use a different layer name.`
+        : `"${name}" already belongs to another side. Use a different layer name.`,
+    );
+  }
+  if (owner && sideId === null && owner.country_code !== countryCode) {
+    throw AppError.conflict(`"${name}" already belongs to another country. Use a different layer name.`);
   }
 
   // 3. Save: replace the version with the same name + date, or add a new one
@@ -135,7 +148,7 @@ async function saveVersion(
   if (id !== null) {
     await layersRepository.replaceShapes(id, geojson, adminId, meta);
   } else {
-    id = await layersRepository.insert(name, sideId, snapshotDate, geojson, adminId, meta);
+    id = await layersRepository.insert(name, sideId, countryCode, snapshotDate, geojson, adminId, meta);
   }
 
   clearLayersCache(); // the public map must show the new version
