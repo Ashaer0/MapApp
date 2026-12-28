@@ -147,10 +147,14 @@ export function toDrawFeatures(features: Feature[], newId: () => string | number
 const HELPER_PROPERTIES = ['midPoint', 'selectionPoint', 'coordinatePoint', 'closingPoint', 'snappingPoint', 'currentlyDrawing']
 
 export function fromDraw(snapshot: GeoJSONStoreFeatures[]): Feature[] {
+  return editableShapes(snapshot).map((f) => ({ type: 'Feature', geometry: f.geometry, properties: f.properties }))
+}
+
+// The layer's own shapes in the editor (areas, lines, pins), without the GIS tools' helper shapes
+export function editableShapes(snapshot: GeoJSONStoreFeatures[]): GeoJSONStoreFeatures[] {
   return snapshot
     .filter((f) => ['polygon', 'linestring', 'point'].includes(f.properties.mode as string))
     .filter((f) => !HELPER_PROPERTIES.some((key) => f.properties[key]))
-    .map((f) => ({ type: 'Feature', geometry: f.geometry, properties: f.properties }))
 }
 
 // Finish / cancel the shape being drawn, as if the admin pressed Enter / Escape on the map.
