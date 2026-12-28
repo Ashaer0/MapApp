@@ -543,3 +543,14 @@
 .em-test {
   flex: none;
 }
+
+/* Import map: a frontline folder's layer name, with what it will do under it */
+.import-layer-name {
+  flex: 1 1 100%;
+}
+
+.import-layer-name .hint {
+  display: block;
+  margin-top: 6px;
+  font-weight: 400;
+}

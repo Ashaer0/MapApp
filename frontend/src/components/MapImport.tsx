@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchEventTypes, fetchLocationTypes, importMap, previewMapImport } from '../api/admin'
-import { fetchSides } from '../api/sides'
+import { fetchEventTypes, fetchLayerVersions, fetchLocationTypes, importMap, previewMapImport } from '../api/admin'
 import { getErrorMessage, isUnauthorized } from '../api/client'
 import CountrySelect from './CountrySelect'
 import type {
@@ -11,8 +10,10 @@ import type {
   MapImportPreview,
   MapImportResult,
   PreviewFolder,
-  Side,
 } from '../types'
+
+// The folder name the server gives the shapes of a file without folders
+const NO_FOLDER = '(no folder)'
 
 interface Props {
   onLoggedOut: () => void
@@ -76,7 +77,8 @@ const SHORT_LIST = 6 // the missing systems shown before "+N more"
 // Step 2: a short summary of what will be imported, and only the problems. The full folder list is folded.
 export default function MapImport({ onLoggedOut }: Props) {
   const [types, setTypes] = useState<LocationType[]>([])
-  const [sides, setSides] = useState<Side[]>([])
+  // The frontline layers already saved (name + side): a folder with one of these names adds a new version of it
+  const [layers, setLayers] = useState<{ name: string; side_name: string | null }[]>([])
   const [eventTypes, setEventTypes] = useState<EventType[]>([])
 
   const [file, setFile] = useState<File | null>(null)
@@ -98,7 +100,7 @@ export default function MapImport({ onLoggedOut }: Props) {
 
   useEffect(() => {
     fetchLocationTypes().then(setTypes).catch(handleError)
-    fetchSides().then(setSides).catch(handleError)
+    fetchLayerVersions().then(setLayers).catch(handleError)
     fetchEventTypes().then(setEventTypes).catch(handleError)
   }, [])
 
@@ -125,8 +127,8 @@ export default function MapImport({ onLoggedOut }: Props) {
           action: f.action,
           typeCode: f.typeCode,
           fileCountry: false,
-          sideId: f.sideId,
-          layerName: f.layerName,
+          // A file with no folders: its shapes are named after the file ("Russian control UA"), not "(no folder)"
+          layerName: f.layerName === NO_FOLDER ? file.name.replace(/\.km[lz]$/i, '').trim().slice(0, 150) || f.layerName : f.layerName,
           eventTypeId: null,
         })),
       )
@@ -166,45 +168,25 @@ export default function MapImport({ onLoggedOut }: Props) {
 
   const typeName = (code: string) => types.find((t) => t.code === code)?.name ?? code
 
-  // Folders that still need an answer: a frontline layer needs a side and a name, strikes need an event type
-  const missing = choices.filter(
-    (c) => (c.action === 'layer' && (!c.sideId || !c.layerName?.trim())) || (c.action === 'events' && !c.eventTypeId),
-  )
+  // Folders that still need an answer: a frontline layer needs a name, strikes need an event type
+  const missing = choices.filter((c) => (c.action === 'layer' && !c.layerName?.trim()) || (c.action === 'events' && !c.eventTypeId))
   const nothingChosen = choices.every((c) => c.action === 'skip')
-
-  // Sides grouped by country, the file's country first
-  const sideCountries = [...new Set(sides.map((s) => s.country_code))].sort((a, b) =>
-    a === country ? -1 : b === country ? 1 : a.localeCompare(b),
-  )
 
   // ---------- Fields shared by the alerts and the folder list ----------
 
-  // Side + layer name of a frontline folder
+  // The layer name of a frontline folder. Every folder is a layer without a side, in the main country
+  // (a layer that already exists keeps its own side and country).
   function layerFields(c: FolderChoice) {
+    const name = c.layerName?.trim().toLowerCase() ?? ''
+    const existing = name ? layers.find((l) => l.name.toLowerCase() === name) : undefined
     return (
-      <>
-        <label>
-          Side
-          <select value={c.sideId ?? ''} onChange={(e) => change(c.index, { sideId: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">Choose…</option>
-            {sideCountries.map((code) => (
-              <optgroup key={code} label={code}>
-                {sides
-                  .filter((s) => s.country_code === code)
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <label>
-          Layer name
-          <input dir="auto" value={c.layerName ?? ''} onChange={(e) => change(c.index, { layerName: e.target.value })} />
-        </label>
-      </>
+      <label className="import-layer-name">
+        Layer name
+        <input dir="auto" value={c.layerName ?? ''} onChange={(e) => change(c.index, { layerName: e.target.value })} />
+        <span className="hint">
+          {existing ? `Adds a new version of the existing layer${existing.side_name ? ` (${existing.side_name})` : ''}.` : `A new layer without a side, in ${country}.`}
+        </span>
+      </label>
     )
   }
 
@@ -417,8 +399,8 @@ export default function MapImport({ onLoggedOut }: Props) {
         </label>
       </div>
       <p className="hint">
-        Each pin's country is found from its location. The main country is for pins outside every border, and for guessing
-        sides.
+        Each pin's country is found from its location. The main country is for pins outside every border, and every new
+        frontline layer belongs to it.
       </p>
 
       {!preview && (
@@ -462,7 +444,7 @@ export default function MapImport({ onLoggedOut }: Props) {
               return (
                 <div key={c.index} className="import-alert alert-error">
                   <p>
-                    <strong dir="auto">{f.name}</strong>: {c.action === 'layer' ? 'choose its side and layer name.' : 'choose its event type.'}
+                    <strong dir="auto">{f.name}</strong>: {c.action === 'layer' ? 'give it a layer name.' : 'choose its event type.'}
                   </p>
                   <div className="row">{c.action === 'layer' ? layerFields(c) : eventTypeField(c)}</div>
                 </div>
