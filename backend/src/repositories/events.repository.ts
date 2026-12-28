@@ -5,7 +5,8 @@ import type { AdminEvent, CreateEventInput, EventCardInput, EventStatus, PublicE
 // Always longitude first: no axis-order trap like in MySQL 8.
 
 // Confirmed events that happened after `since`, newest first.
-export async function findConfirmedSince(since: Date): Promise<PublicEvent[]> {
+// until = the end of the period (the timeline's date); not given = up to now
+export async function findConfirmedSince(since: Date, until: Date = new Date()): Promise<PublicEvent[]> {
   const { rows } = await db.query<PublicEvent>(
     `SELECT e.id, e.event_type_id, e.title, e.description, e.occurred_at, e.created_at,
             ST_X(e.geom) AS lng, ST_Y(e.geom) AS lat,
@@ -17,8 +18,9 @@ export async function findConfirmedSince(since: Date): Promise<PublicEvent[]> {
        LEFT JOIN locations l ON l.id = e.location_id
       WHERE e.status = 'confirmed'
         AND e.occurred_at >= $1
+        AND e.occurred_at < $2
       ORDER BY e.occurred_at DESC`,
-    [since],
+    [since, until],
   );
   return rows;
 }
@@ -64,7 +66,6 @@ export async function findRecentForAdmin(status?: EventStatus): Promise<AdminEve
 
   const { rows } = await db.query<AdminEvent>(
     `SELECT e.id, e.title, e.occurred_at, e.status,
-            e.event_type_id, -- the mobile app's edit form
             t.name AS type_name, t.color AS type_color,
             e.country_code,
             ST_X(e.geom) AS lng, ST_Y(e.geom) AS lat, -- for "Show on map"

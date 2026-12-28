@@ -1,0 +1,169 @@
+/* gis.css: the admin's GIS tools on the map (GisTools inside the map editor, and the Map tools box). */
+
+.gis-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* One group of tools: a folding header */
+.gis-group {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.gis-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.gis-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gis-group > summary::before {
+  content: '▸';
+  color: var(--ink-muted);
+}
+
+.gis-group[open] > summary::before {
+  content: '▾';
+}
+
+.gis-group[open] {
+  padding-bottom: 8px;
+}
+
+.gis-group > :not(summary) {
+  margin-left: 8px;
+  margin-right: 8px;
+}
+
+.gis-group > * + * {
+  margin-top: 6px;
+}
+
+.gis-count {
+  padding: 0 7px;
+  font-size: 11px;
+  color: #1d2329;
+  background: #ffd400;
+  border-radius: 999px;
+}
+
+.gis-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor input.gis-num {
+  width: 64px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.gis-unit {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.gis-row .tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Sizes of the selected shape: label / value */
+.gis-measure {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.gis-measure dt {
+  color: var(--ink-muted);
+}
+
+.gis-measure dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.gis-measure .link-button {
+  padding: 0;
+  font: inherit;
+  color: var(--red);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.gis-counts {
+  width: calc(100% - 16px);
+  font-size: 12px;
+  border-collapse: collapse;
+}
+
+.gis-counts th,
+.gis-counts td {
+  padding: 3px 4px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.gis-counts th:not(:first-child),
+.gis-counts td:not(:first-child) {
+  text-align: right;
+}
+
+.gis-message {
+  color: var(--ink-2);
+}
+
+/* ---------- Map tools box (admins) ---------- */
+
+.map-tools {
+  gap: 8px;
+}
+
+.map-tools-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  font-family: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.map-tools .editor-layer {
+  padding-left: 0;
+}
+
+.map-tools .link-button {
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.map-tools .link-button:hover {
+  color: var(--red);
+}

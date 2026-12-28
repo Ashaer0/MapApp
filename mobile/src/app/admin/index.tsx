@@ -6,33 +6,38 @@ import { Button, Card, Muted, Screen } from '../../components/ui'
 import { fetchAdminEvents } from '../../api/admin'
 import { useAuth } from '../../lib/auth'
 import { colors, radius, space } from '../../lib/theme'
+import type { Role } from '../../lib/types'
 
-const TOOLS: { href: Href; title: string; hint: string }[] = [
-  { href: '/admin/events', title: 'Events', hint: 'Review, confirm, add and edit strikes and other events' },
-  { href: '/admin/bases', title: 'Bases', hint: 'Bases, airports, air defence sites on the map' },
-  { href: '/admin/weapons', title: 'Weapons', hint: 'Weapons and air defence systems with their ranges' },
-  { href: '/admin/news', title: 'News', hint: 'Hide news items that are not about the conflict' },
-  { href: '/admin/articles', title: 'Articles', hint: 'Write and publish articles' },
-  { href: '/admin/frontlines', title: 'Frontlines', hint: 'Upload KML layers, hide or delete versions' },
-  { href: '/admin/import', title: 'Import map', hint: 'One KML / KMZ with bases, frontlines and strikes' },
+// min: the role a tool needs, as on the website (writers: news and articles; editors: also the map)
+const TOOLS: { href: Href; title: string; hint: string; min: Role }[] = [
+  { href: '/admin/events', title: 'Events', hint: 'Review, confirm, add and edit strikes and other events', min: 'editor' },
+  { href: '/admin/bases', title: 'Bases', hint: 'Bases, airports, air defence sites on the map', min: 'editor' },
+  { href: '/admin/weapons', title: 'Weapons', hint: 'Weapons and air defence systems with their ranges', min: 'editor' },
+  { href: '/admin/news', title: 'News', hint: 'Hide news items that are not about the conflict', min: 'writer' },
+  { href: '/admin/articles', title: 'Articles', hint: 'Write and publish articles', min: 'writer' },
+  { href: '/admin/frontlines', title: 'Frontlines', hint: 'Upload KML layers (one per folder), put back or delete versions', min: 'editor' },
+  { href: '/admin/import', title: 'Import map', hint: 'One KML / KMZ with bases, frontlines and strikes', min: 'editor' },
 ]
 
 export default function AdminHome() {
-  const { logout } = useAuth()
+  const { logout, can, role, refreshRole } = useAuth()
+  const editor = can('editor')
   const [unverified, setUnverified] = useState<number | null>(null)
 
   // The number of events waiting for review, fresh each time this screen shows
   useFocusEffect(
     useCallback(() => {
+      if (role === null) refreshRole()
+      if (!editor) return // writers can't see events
       fetchAdminEvents('unverified')
         .then((list) => setUnverified(list.length))
         .catch(() => setUnverified(null))
-    }, []),
+    }, [editor, role]), // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   return (
     <Screen>
-      {TOOLS.map((tool) => (
+      {TOOLS.filter((tool) => can(tool.min)).map((tool) => (
         <Pressable
           key={tool.title}
           onPress={() => router.push(tool.href)}
@@ -52,7 +57,13 @@ export default function AdminHome() {
         </Pressable>
       ))}
       <Card style={{ marginTop: space.lg }}>
-        <Muted>The frontline drawing editor (draw shapes on the map) is only on the website. In the app, frontlines are uploaded as KML / KMZ files.</Muted>
+        <Muted>
+          {role === null
+            ? 'Reading your account…'
+            : editor
+              ? 'The map editor (draw areas, lines and notes on the map) is only on the website. In the app, frontlines are uploaded as KML / KMZ files.'
+              : 'Your account writes news and articles. The map tools are for editors and admins.'}
+        </Muted>
       </Card>
       <Button title="Log out" kind="ghost" onPress={logout} />
     </Screen>

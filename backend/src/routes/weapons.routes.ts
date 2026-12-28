@@ -7,7 +7,7 @@ import {
   getWeaponTypes,
   updateWeapon,
 } from '../controllers/weapons.controller';
-import { requireAdmin } from '../utils/requireAdmin';
+import { requireEditor } from '../utils/requireAdmin';
 
 export const weaponsRoutes = Router();
 
@@ -17,6 +17,6 @@ weaponsRoutes.get('/types', getWeaponTypes); // before '/:id', or "types" would 
 weaponsRoutes.get('/:id', getWeapon);
 
 // Admin only
-weaponsRoutes.post('/', requireAdmin, createWeapon);
-weaponsRoutes.put('/:id', requireAdmin, updateWeapon);
-weaponsRoutes.delete('/:id', requireAdmin, deleteWeapon);
+weaponsRoutes.post('/', requireEditor, createWeapon);
+weaponsRoutes.put('/:id', requireEditor, updateWeapon);
+weaponsRoutes.delete('/:id', requireEditor, deleteWeapon);

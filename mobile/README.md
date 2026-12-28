@@ -21,7 +21,9 @@ or with EAS: `npx eas build --profile development`.
 
 - The backend needs `backend/sql/articles.sql` run once (articles tables).
 - Article text is HTML on the backend (the website uses a rich editor). In the app, admins edit it as simple Markdown; it is turned to HTML when saved.
-- Drawing frontlines by hand is only on the website. In the app, frontlines come from KML / KMZ upload (Admin → Frontlines or Import map).
+- Drawing frontlines by hand (the map editor) is only on the website. In the app, frontlines come from KML / KMZ upload (Admin → Frontlines or Import map):
+  for a new layer, every folder of the file becomes its own layer; a layer's side is optional.
+- The admin screen shows each team member only their tools, as on the website: writers get News and Articles, editors and admins also the map tools.
 - `npm run typecheck` checks the types.
 
 ## Building an APK in the cloud (no Android Studio)

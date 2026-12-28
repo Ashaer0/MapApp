@@ -37,7 +37,6 @@ export interface CreateEventInput {
 export interface AdminEvent {
   id: number;
   title: string;
-  event_type_id: number; // the mobile app's edit form
   occurred_at: Date;
   status: EventStatus;
   type_name: string;

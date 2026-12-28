@@ -1,5 +1,5 @@
+import SiteHeader from '../components/SiteHeader'
 import { useEffect, type ReactNode } from 'react'
-import { AdSlot } from '../components/Ads'
 
 // The 3 simple pages for visitors (and for Google AdSense): /about, /contact and /privacy.
 // Each one in English and Arabic: /about = English, /about?lang=ar = Arabic.
@@ -294,19 +294,11 @@ export default function InfoPage({ page }: { page: InfoPageName }) {
   }, [content.title, lang])
 
   return (
-    <div className="info-page" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <header className="info-head">
-        <a className="info-brand" href="/">
-          w3map
-        </a>
-        <a className="info-back" href="/">
-          {t.back}
-        </a>
-        {/* The other language of the same page */}
-        <a className="info-lang" href={linkTo(page, lang === 'ar' ? 'en' : 'ar')} lang={lang === 'ar' ? 'en' : 'ar'}>
-          {lang === 'ar' ? 'English' : 'عربي'}
-        </a>
-      </header>
+    <div className="info-page site-page" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+      <SiteHeader
+        ar={lang === 'ar'}
+        langLink={{ href: linkTo(page, lang === 'ar' ? 'en' : 'ar'), label: lang === 'ar' ? 'English' : 'عربي', lang: lang === 'ar' ? 'en' : 'ar' }}
+      />
 
       <nav className="info-nav" aria-label={lang === 'ar' ? 'الصفحات' : 'Pages'}>
         {PAGES.map((p) => (
@@ -339,7 +331,6 @@ export default function InfoPage({ page }: { page: InfoPageName }) {
             )}
           </section>
         ))}
-        <AdSlot placement="info_bottom" />
       </main>
     </div>
   )

@@ -1,71 +1,72 @@
-// ads: reads req, calls service, sends res.
 import type { NextFunction, Request, Response } from 'express';
 import * as adsService from '../services/ads.service';
 import {
   AD_DEVICES,
   AD_FORMATS,
-  AD_PLACEMENTS,
-  PLACEMENTS_FOR,
+  AD_ZONES,
+  GLOBAL_FORMATS,
   type AdDevice,
   type AdFormat,
-  type AdPlacement,
   type AdUnitInput,
+  type AdZone,
 } from '../types/ads.types';
 import { AppError } from '../utils/AppError';
 
-// GET /api/ads — the units that are on (public). Browsers may keep it a minute.
-export async function getAds(_req: Request, res: Response, next: NextFunction) {
+// ---------- Visitors ----------
+
+// GET /api/ads — the enabled ad units (the site puts each one in its zone)
+export async function getEnabledUnits(_req: Request, res: Response, next: NextFunction) {
   try {
     res.set('Cache-Control', 'public, max-age=60');
-    res.json(await adsService.getPublicAds());
+    res.json(await adsService.getEnabledUnits());
   } catch (err) {
     next(err);
   }
 }
 
-// GET /api/ads/admin — every unit, off ones too
-export async function getAdminAds(_req: Request, res: Response, next: NextFunction) {
+// ---------- Admin ----------
+
+// GET /api/ads/admin — every unit, switched off ones too
+export async function getAllUnits(_req: Request, res: Response, next: NextFunction) {
   try {
-    res.json(await adsService.getAllAds());
+    res.json(await adsService.getAllUnits());
   } catch (err) {
     next(err);
   }
 }
 
-// POST /api/ads  { name, format, placement, code, width, height, device, enabled, sort }
-export async function createAd(req: Request, res: Response, next: NextFunction) {
+// POST /api/ads
+export async function createUnit(req: Request, res: Response, next: NextFunction) {
   try {
-    res.status(201).json(await adsService.createAd(readAd(req.body)));
+    res.status(201).json(await adsService.createUnit(readUnit(req.body), res.locals.adminId));
   } catch (err) {
     next(err);
   }
 }
 
-// PUT /api/ads/:id — same body as POST
-export async function updateAd(req: Request, res: Response, next: NextFunction) {
+// PUT /api/ads/12 — same body as POST
+export async function updateUnit(req: Request, res: Response, next: NextFunction) {
   try {
-    res.json(await adsService.updateAd(readId(req.params.id), readAd(req.body)));
+    res.json(await adsService.updateUnit(readId(req.params.id), readUnit(req.body)));
   } catch (err) {
     next(err);
   }
 }
 
-// PATCH /api/ads/:id/enabled  { enabled: true | false }
-export async function setAdEnabled(req: Request, res: Response, next: NextFunction) {
+// PATCH /api/ads/12/enabled — { enabled: true | false }
+export async function setUnitEnabled(req: Request, res: Response, next: NextFunction) {
   try {
-    const id = readId(req.params.id);
     if (typeof req.body?.enabled !== 'boolean') throw AppError.badRequest('enabled must be true or false');
-    await adsService.setAdEnabled(id, req.body.enabled);
-    res.json({ id, enabled: req.body.enabled });
+    res.json(await adsService.setUnitEnabled(readId(req.params.id), req.body.enabled));
   } catch (err) {
     next(err);
   }
 }
 
-// DELETE /api/ads/:id
-export async function deleteAd(req: Request, res: Response, next: NextFunction) {
+// DELETE /api/ads/12
+export async function deleteUnit(req: Request, res: Response, next: NextFunction) {
   try {
-    await adsService.deleteAd(readId(req.params.id));
+    await adsService.deleteUnit(readId(req.params.id));
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -74,63 +75,68 @@ export async function deleteAd(req: Request, res: Response, next: NextFunction) 
 
 // ---------- Checking what was sent ----------
 
-function readId(value: string): number {
+function readId(value: unknown): number {
   const id = Number(value);
   if (!Number.isInteger(id) || id < 1) throw AppError.badRequest('Invalid id');
   return id;
 }
 
+function readText(value: unknown, field: string, maxLength: number, required: boolean): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (required && text === '') throw AppError.badRequest(`${field} is required`);
+  if (text.length > maxLength) throw AppError.badRequest(`${field} is too long (max ${maxLength} characters)`);
+  return text;
+}
+
 function readSize(value: unknown, field: string): number | null {
   if (value === undefined || value === null || value === '') return null;
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1 || n > 2000) throw AppError.badRequest(`${field} must be a number of pixels (1 to 2000)`);
+  if (!Number.isInteger(n) || n < 1 || n > 2000) throw AppError.badRequest(`${field} must be a whole number from 1 to 2000`);
   return n;
 }
 
-function readAd(body: any): AdUnitInput {
-  const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (!name) throw AppError.badRequest('Write a name');
-  if (name.length > 100) throw AppError.badRequest('The name is too long (max 100 characters)');
+function oneOf<T extends string>(value: unknown, list: readonly T[], field: string): T {
+  if (!list.includes(value as T)) throw AppError.badRequest(`${field} must be one of ${list.join(', ')}`);
+  return value as T;
+}
 
-  const format = body?.format as AdFormat;
-  if (!AD_FORMATS.includes(format)) throw AppError.badRequest(`format must be one of: ${AD_FORMATS.join(', ')}`);
+// Body: { name, format, zone, device, code, link_text, width, height, network_id, enabled, sort_order }
+function readUnit(body: any): AdUnitInput {
+  const format = oneOf<AdFormat>(body?.format, AD_FORMATS, 'format');
+  const zone = oneOf<AdZone>(body?.zone, AD_ZONES, 'zone');
+  const device = oneOf<AdDevice>(body?.device ?? 'all', AD_DEVICES, 'device');
 
-  const placement = body?.placement as AdPlacement;
-  if (!AD_PLACEMENTS.includes(placement)) throw AppError.badRequest('Choose where the ad shows');
-  if (!PLACEMENTS_FOR[format].includes(placement)) {
-    throw AppError.badRequest(`A ${format.replace('_', ' ')} can only go in: ${PLACEMENTS_FOR[format].join(', ')}`);
+  // Pop-unders and social bars cover the whole page: they can't sit in a box
+  if (GLOBAL_FORMATS.includes(format) && zone !== 'site_global') {
+    throw AppError.badRequest('Pop-unders and social bars run on the whole site: choose the zone "Whole site"');
+  }
+  // Banners, native banners and smartlinks are shown in a box: they need a zone with one
+  if ((format === 'banner' || format === 'native' || format === 'smartlink') && zone === 'site_global') {
+    throw AppError.badRequest('This format is shown in a box: choose a zone with a box (side panel, map, article)');
   }
 
-  const device = (body?.device ?? 'all') as AdDevice;
-  if (!AD_DEVICES.includes(device)) throw AppError.badRequest(`device must be one of: ${AD_DEVICES.join(', ')}`);
-
-  const code = typeof body?.code === 'string' ? body.code.trim() : '';
-  if (!code) throw AppError.badRequest(format === 'smartlink' ? 'Paste the smartlink address' : 'Paste the ad code');
-  if (code.length > 20_000) throw AppError.badRequest('The ad code is too long');
-  if (format === 'smartlink') {
-    // A smartlink is only an address: visitors click it, so it must be a real web link
-    let url: URL;
-    try {
-      url = new URL(code);
-    } catch {
-      throw AppError.badRequest('The smartlink must be a web address starting with https://');
-    }
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw AppError.badRequest('The smartlink must be a web address starting with https://');
-  } else if (!/<script[\s>]/i.test(code)) {
-    throw AppError.badRequest('This does not look like ad code: it should contain a <script> tag (copy it from "GET CODE")');
+  const code = readText(body?.code, format === 'smartlink' ? 'Link' : 'Code', 20000, true);
+  if (format === 'smartlink' && !/^https?:\/\/\S+$/i.test(code)) {
+    throw AppError.badRequest('The smartlink must be a web address starting with https://');
   }
 
-  let width = readSize(body?.width, 'Width');
-  let height = readSize(body?.height, 'Height');
-  if (format === 'banner') {
-    if (width === null || height === null) throw AppError.badRequest('A banner needs its width and height (e.g. 300 x 250)');
-  } else {
-    width = null;
-    height = null;
-  }
+  const sortOrder = body?.sort_order === undefined || body?.sort_order === '' ? 0 : Number(body.sort_order);
+  if (!Number.isInteger(sortOrder) || sortOrder < -1000 || sortOrder > 1000) throw AppError.badRequest('Order must be a whole number from -1000 to 1000');
 
-  const sort = Number(body?.sort ?? 0);
-  if (!Number.isInteger(sort) || Math.abs(sort) > 1000) throw AppError.badRequest('Order must be a whole number');
+  const linkText = readText(body?.link_text, 'Link text', 100, false);
+  const networkId = readText(body?.network_id, 'Network id', 40, false);
 
-  return { name, format, placement, code, width, height, device, enabled: body?.enabled !== false, sort };
+  return {
+    name: readText(body?.name, 'Name', 100, true),
+    format,
+    zone,
+    device,
+    code,
+    linkText: format === 'smartlink' ? linkText || null : null,
+    width: readSize(body?.width, 'Width'),
+    height: readSize(body?.height, 'Height'),
+    networkId: networkId || null,
+    enabled: body?.enabled !== false,
+    sortOrder,
+  };
 }

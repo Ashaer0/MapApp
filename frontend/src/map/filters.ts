@@ -9,7 +9,7 @@ export type Category =
   | 'rockets'
   | 'drones'
   | 'events'
-  | 'sea_fires' // fires at sea seen by the satellite (events with icon 'fire')
+  | 'fires' // fire hotspots seen by satellite (NASA FIRMS): at sea (events with icon 'fire') and on land (their own layer)
   | 'frontlines'
   | 'fighting'
   | 'explosion'
@@ -19,6 +19,7 @@ export type Category =
   | 'air_defence'
   | 'radar'
   | 'missile_base'
+  | 'units' // military units (ORBAT symbols)
 
 export type Visible = Record<Category, boolean>
 
@@ -27,7 +28,7 @@ export const ALL_VISIBLE: Visible = {
   rockets: true,
   drones: true,
   events: true,
-  sea_fires: true,
+  fires: true,
   frontlines: true,
   fighting: true,
   explosion: true,
@@ -37,6 +38,7 @@ export const ALL_VISIBLE: Visible = {
   air_defence: true,
   radar: true,
   missile_base: true,
+  units: true,
 }
 
 // Which siren types each switch controls ('other' goes with rockets)
@@ -70,8 +72,8 @@ export function sidesInCountry(layers: MapLayer[], country: string): LegendSide[
   if (country === ALL) return []
   const found = new Map<number, LegendSide>()
   for (const l of layers) {
-    if (l.country_code !== country) continue
-    const side = found.get(l.side_id) ?? { id: l.side_id, name: l.side_name, color: l.side_color, layers: [] }
+    if (l.country_code !== country || l.side_id === null) continue // a layer without a side has no row in the key
+    const side = found.get(l.side_id) ?? { id: l.side_id, name: l.side_name ?? '', color: l.side_color, layers: [] }
     side.layers.push(l.name)
     found.set(l.side_id, side)
   }

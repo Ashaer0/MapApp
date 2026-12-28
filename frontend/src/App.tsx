@@ -6,6 +6,9 @@ import { GlobalAds } from './components/Ads'
 
 // The admin page is only downloaded when someone opens /admin: visitors never load its code
 const AdminPage = lazy(() => import('./pages/AdminPage'))
+// The map makers community (accounts, editor, shared maps): its own code, loaded only on its pages
+const CommunityApp = lazy(() => import('./community/CommunityApp'))
+const isCommunity = (path: string) => path === '/community' || path.startsWith('/community/') || path.startsWith('/m/') || path.startsWith('/s/') || path.startsWith('/u/')
 
 // The simple pages for visitors: About, Contact, Privacy
 const INFO_PAGES: string[] = ['/about', '/contact', '/privacy']
@@ -19,19 +22,25 @@ export default function App() {
       </Suspense>
     )
   }
-  // Visitors' pages: popunders and social bars (admin page → Ads) run on every one of them
+  if (isCommunity(path)) {
+    return (
+      <Suspense fallback={null}>
+        <CommunityApp />
+      </Suspense>
+    )
+  }
+  // Visitor pages: the "Whole site" ads (pop-unders, social bars) load once, the page puts the other ads in its boxes
+  const article = path.match(/^\/articles\/(\d+)/) // /articles/12-how-the-frontlines-moved → the number 12 finds it
   return (
     <>
       <GlobalAds />
-      <VisitorPage path={path} />
+      {INFO_PAGES.includes(path) ? (
+        <InfoPage page={path.slice(1) as InfoPageName} />
+      ) : article ? (
+        <ArticlePage id={Number(article[1])} />
+      ) : (
+        <MapPage />
+      )}
     </>
   )
-}
-
-function VisitorPage({ path }: { path: string }) {
-  if (INFO_PAGES.includes(path)) return <InfoPage page={path.slice(1) as InfoPageName} />
-  // One article: /articles/12-how-the-frontlines-moved → the number 12 finds it
-  const article = path.match(/^\/articles\/(\d+)/)
-  if (article) return <ArticlePage id={Number(article[1])} />
-  return <MapPage />
 }

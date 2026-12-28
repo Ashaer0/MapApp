@@ -133,6 +133,8 @@ export function parseKml(file: Buffer, fileName: string): ParsedKml {
 
 // ---------- Whole map (the "Import map" tab) ----------
 
+export const NO_FOLDER = '(no folder)'; // the name of the placemarks outside every folder
+
 export interface KmlFolder {
   name: string; // the folder path, e.g. "Bases / Airports", or "(no folder)"
   placemarks: Feature[];
@@ -142,7 +144,7 @@ export interface KmlFolder {
 export function readFolders(file: Buffer, fileName: string): KmlFolder[] {
   const folders = new Map<string, Feature[]>();
   for (const { feature, folder } of readFeaturesWithFolders(file, fileName)) {
-    const name = folder ?? '(no folder)';
+    const name = folder ?? NO_FOLDER;
     folders.set(name, [...(folders.get(name) ?? []), feature]);
   }
 

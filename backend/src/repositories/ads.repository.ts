@@ -1,22 +1,19 @@
-// ads: SQL queries only.
 import { db } from '../config/db';
 import type { AdUnit, AdUnitInput, PublicAdUnit } from '../types/ads.types';
 
-const ADMIN_COLUMNS = 'id, name, format, placement, code, width, height, device, enabled, sort, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, format, zone, device, code, link_text, width, height';
+const ADMIN_COLUMNS = `${PUBLIC_COLUMNS}, name, network_id, enabled, sort_order, created_at, updated_at`;
 
-// The units that are on, for visitors
+// The enabled units, in the order they show inside their zone
 export async function findEnabled(): Promise<PublicAdUnit[]> {
   const { rows } = await db.query<PublicAdUnit>(
-    `SELECT id, format, placement, code, width, height, device
-       FROM ad_units
-      WHERE enabled
-      ORDER BY placement, sort, id`,
+    `SELECT ${PUBLIC_COLUMNS} FROM ad_units WHERE enabled ORDER BY zone, sort_order, id`,
   );
   return rows;
 }
 
 export async function findAll(): Promise<AdUnit[]> {
-  const { rows } = await db.query<AdUnit>(`SELECT ${ADMIN_COLUMNS} FROM ad_units ORDER BY placement, sort, id`);
+  const { rows } = await db.query<AdUnit>(`SELECT ${ADMIN_COLUMNS} FROM ad_units ORDER BY zone, sort_order, id`);
   return rows;
 }
 
@@ -25,34 +22,43 @@ export async function findById(id: number): Promise<AdUnit | null> {
   return rows[0] ?? null;
 }
 
-export async function insert(a: AdUnitInput): Promise<number> {
+export async function insert(input: AdUnitInput, adminId: number): Promise<number> {
   const { rows } = await db.query<{ id: number }>(
-    `INSERT INTO ad_units (name, format, placement, code, width, height, device, enabled, sort)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO ad_units (name, format, zone, device, code, link_text, width, height, network_id, enabled, sort_order, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      RETURNING id`,
-    [a.name, a.format, a.placement, a.code, a.width, a.height, a.device, a.enabled, a.sort],
+    [...values(input), adminId],
   );
   return rows[0].id;
 }
 
-// Returns how many rows changed (0 = no such unit)
-export async function update(id: number, a: AdUnitInput): Promise<number> {
-  const { rowCount } = await db.query(
+// false = no unit with this id
+export async function update(id: number, input: AdUnitInput): Promise<boolean> {
+  const result = await db.query(
     `UPDATE ad_units
-        SET name = $2, format = $3, placement = $4, code = $5, width = $6, height = $7,
-            device = $8, enabled = $9, sort = $10
-      WHERE id = $1`,
-    [id, a.name, a.format, a.placement, a.code, a.width, a.height, a.device, a.enabled, a.sort],
+        SET name = $1, format = $2, zone = $3, device = $4, code = $5, link_text = $6, width = $7, height = $8,
+            network_id = $9, enabled = $10, sort_order = $11, updated_at = now()
+      WHERE id = $12`,
+    [...values(input), id],
   );
-  return rowCount ?? 0;
+  return (result.rowCount ?? 0) > 0;
 }
 
-export async function setEnabled(id: number, enabled: boolean): Promise<number> {
-  const { rowCount } = await db.query('UPDATE ad_units SET enabled = $2 WHERE id = $1', [id, enabled]);
-  return rowCount ?? 0;
+// The on/off switch of the list
+export async function setEnabled(id: number, enabled: boolean): Promise<boolean> {
+  const result = await db.query('UPDATE ad_units SET enabled = $1, updated_at = now() WHERE id = $2', [enabled, id]);
+  return (result.rowCount ?? 0) > 0;
 }
 
 export async function deleteById(id: number): Promise<number> {
-  const { rowCount } = await db.query('DELETE FROM ad_units WHERE id = $1', [id]);
-  return rowCount ?? 0;
+  const result = await db.query('DELETE FROM ad_units WHERE id = $1', [id]);
+  return result.rowCount ?? 0;
+}
+
+// $1…$11, the same order in insert and update
+function values(input: AdUnitInput) {
+  return [
+    input.name, input.format, input.zone, input.device, input.code, input.linkText,
+    input.width, input.height, input.networkId, input.enabled, input.sortOrder,
+  ];
 }

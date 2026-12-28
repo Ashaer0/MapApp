@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, Switch, Text, View } from 'react-native'
 import { fetchEventTypes, fetchLocationTypes, importMap, previewMapImport } from '../../api/admin'
-import { fetchSides } from '../../api/public'
 import { getErrorMessage } from '../../api/client'
 import CountryField from '../../components/CountryField'
 import { Button, Card, ErrorText, Field, Muted, Row, Screen, Select, SuccessText } from '../../components/ui'
@@ -11,7 +10,7 @@ import { pickKmlFile } from '../../lib/pickFile'
 import { today } from '../../lib/format'
 import { useMapData } from '../../lib/data'
 import { colors, space } from '../../lib/theme'
-import type { EventType, FolderAction, FolderChoice, LocationType, MapImportPreview, PickedFile, Side } from '../../lib/types'
+import type { EventType, FolderAction, FolderChoice, LocationType, MapImportPreview, PickedFile } from '../../lib/types'
 
 const ACTIONS: { value: FolderAction; label: string }[] = [
   { value: 'bases', label: 'Bases' },
@@ -29,7 +28,6 @@ export default function AdminImport() {
   const [choices, setChoices] = useState<FolderChoice[]>([])
   const [types, setTypes] = useState<LocationType[]>([])
   const [eventTypes, setEventTypes] = useState<EventType[]>([])
-  const [sides, setSides] = useState<Side[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState('')
@@ -37,7 +35,6 @@ export default function AdminImport() {
   useEffect(() => {
     fetchLocationTypes().then(setTypes).catch(() => {})
     fetchEventTypes().then(setEventTypes).catch(() => {})
-    fetchSides().then(setSides).catch(() => {})
   }, [])
 
   async function chooseFile() {
@@ -65,7 +62,6 @@ export default function AdminImport() {
           action: f.action,
           typeCode: f.typeCode,
           fileCountry: false,
-          sideId: f.sideId,
           layerName: f.layerName,
           eventTypeId: null,
         })),
@@ -79,7 +75,7 @@ export default function AdminImport() {
 
   const change = (index: number, patch: Partial<FolderChoice>) => setChoices((list) => list.map((c) => (c.index === index ? { ...c, ...patch } : c)))
 
-  const missing = choices.filter((c) => (c.action === 'layer' && (!c.sideId || !c.layerName?.trim())) || (c.action === 'events' && !c.eventTypeId))
+  const missing = choices.filter((c) => (c.action === 'layer' && !c.layerName?.trim()) || (c.action === 'events' && !c.eventTypeId))
   const nothing = choices.every((c) => c.action === 'skip')
 
   async function save() {
@@ -107,8 +103,6 @@ export default function AdminImport() {
       setBusy(false)
     }
   }
-
-  const sideOptions = sides.filter((s) => s.country_code === country).map((s) => ({ value: s.id, label: s.name }))
 
   return (
     <Screen>
@@ -165,8 +159,7 @@ export default function AdminImport() {
 
                 {c.action === 'layer' && (
                   <View style={{ gap: space.sm }}>
-                    <Select label="Side" value={c.sideId ?? null} onChange={(sideId) => change(f.index, { sideId })} options={sideOptions} />
-                    {sideOptions.length === 0 && <Muted>This country has no sides yet: add one in Frontlines or Weapons first.</Muted>}
+                    <Muted>Saved as a frontline layer of {country} without a side.</Muted>
                     <Field label="Layer name" value={c.layerName ?? ''} onChangeText={(layerName) => change(f.index, { layerName })} />
                   </View>
                 )}
@@ -191,7 +184,7 @@ export default function AdminImport() {
               </Card>
             )
           })}
-          {missing.length > 0 && <ErrorText>Some folders still need a side, a layer name or an event type.</ErrorText>}
+          {missing.length > 0 && <ErrorText>Some folders still need a layer name or an event type.</ErrorText>}
           <Button title="Import" onPress={save} busy={busy} disabled={missing.length > 0 || nothing} />
         </>
       )}

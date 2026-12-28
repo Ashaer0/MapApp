@@ -62,14 +62,15 @@ export default function SidePicker({ sides, country, sideId, onCountryChange, on
       </label>
 
       <label>
-        Side
+        <span>
+          Side <span className="optional">(optional)</span>
+        </span>
         <select
           value={creating ? 'new' : (sideId ?? '')}
           onChange={(e) => changeSide(e.target.value)}
           disabled={country.length !== 2}
-          required
         >
-          <option value="">{country.length === 2 ? 'Choose a side' : 'Choose the country first'}</option>
+          <option value="">{country.length === 2 ? 'No side' : 'Choose the country first'}</option>
           {countrySides.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}

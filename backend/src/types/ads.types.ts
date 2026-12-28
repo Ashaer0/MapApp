@@ -1,63 +1,51 @@
-// Ads: units pasted from the ad network (e.g. Adsterra → "GET CODE") and where each one shows.
+// Ad units: the code of an ad network and the place (zone) on the site where it shows.
 
-export const AD_FORMATS = ['popunder', 'social_bar', 'native', 'banner', 'smartlink'] as const;
+export const AD_FORMATS = ['banner', 'native', 'social_bar', 'popunder', 'smartlink', 'custom'] as const;
 export type AdFormat = (typeof AD_FORMATS)[number];
+
+// The places on the site. site_global = loaded once on every visitor page, nothing visible to place
+// (pop-unders, social bars). The others are boxes on the page.
+export const AD_ZONES = ['site_global', 'sidebar', 'map_bottom', 'article_top', 'article_bottom'] as const;
+export type AdZone = (typeof AD_ZONES)[number];
 
 export const AD_DEVICES = ['all', 'desktop', 'mobile'] as const;
 export type AdDevice = (typeof AD_DEVICES)[number];
 
-// The places on the site. The frontend has the same list (frontend/src/types/ads.ts) with their names.
-export const AD_PLACEMENTS = [
-  'global', // popunder / social bar: runs once on every page for visitors
-  'side_panel', // the map's side panel, above its footer links
-  'side_link', // a "Sponsored" link in the side panel's footer (smartlink)
-  'map_bottom', // a banner at the bottom of the map (the visitor can close it)
-  'article_top', // an article page, under the title
-  'article_bottom', // an article page, after the text
-  'article_side', // an article page, beside the text on wide screens (160x600, 160x300)
-  'article_link', // a "Sponsored" link at the end of an article (smartlink)
-  'info_bottom', // the About / Contact / Privacy pages, at the bottom
-] as const;
-export type AdPlacement = (typeof AD_PLACEMENTS)[number];
+// These formats run on the whole page, so they only go in site_global
+export const GLOBAL_FORMATS: AdFormat[] = ['social_bar', 'popunder'];
 
-// Which places each kind of ad can go in
-export const PLACEMENTS_FOR: Record<AdFormat, readonly AdPlacement[]> = {
-  popunder: ['global'],
-  social_bar: ['global'],
-  smartlink: ['side_link', 'article_link'],
-  banner: ['side_panel', 'map_bottom', 'article_top', 'article_bottom', 'article_side', 'info_bottom'],
-  native: ['side_panel', 'map_bottom', 'article_top', 'article_bottom', 'article_side', 'info_bottom'],
-};
-
-// What visitors get (GET /api/ads): only the units that are on
+// What visitors get (GET /api/ads): only the enabled units, only what is needed to show them
 export interface PublicAdUnit {
   id: number;
   format: AdFormat;
-  placement: AdPlacement;
+  zone: AdZone;
+  device: AdDevice;
   code: string;
+  link_text: string | null;
   width: number | null;
   height: number | null;
-  device: AdDevice;
 }
 
-// What the admin sees (GET /api/ads/admin)
+// What the admin gets (GET /api/ads/admin): everything
 export interface AdUnit extends PublicAdUnit {
   name: string;
+  network_id: string | null;
   enabled: boolean;
-  sort: number;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 }
 
-// What the admin sends to add or change a unit
 export interface AdUnitInput {
   name: string;
   format: AdFormat;
-  placement: AdPlacement;
+  zone: AdZone;
+  device: AdDevice;
   code: string;
+  linkText: string | null;
   width: number | null;
   height: number | null;
-  device: AdDevice;
+  networkId: string | null;
   enabled: boolean;
-  sort: number;
+  sortOrder: number;
 }
