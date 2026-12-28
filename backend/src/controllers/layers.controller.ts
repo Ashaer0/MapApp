@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import * as layersService from '../services/layers.service';
+import type { ImportLayerPart } from '../types/layers.types';
 import { AppError } from '../utils/AppError';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -92,27 +93,64 @@ export async function saveLayer(req: Request, res: Response, next: NextFunction)
   }
 }
 
-// POST /api/layers/import  (admin only, multipart form)
-// Fields: file (.kml/.kmz), name (e.g. "Taiz front"), side_id (e.g. 1, optional: without it, country "YE"), date ("YYYY-MM-DD")
-export async function importLayer(req: Request, res: Response, next: NextFunction) {
+// The uploaded .kml / .kmz file (added by multer). Throws 400 if missing or of another type.
+function readUploadedFile(req: Request): { buffer: Buffer; fileName: string } {
+  const file = req.file;
+  if (!file) throw AppError.badRequest('Choose a .kml or .kmz file');
+  const fileName = file.originalname.toLowerCase();
+  if (!fileName.endsWith('.kml') && !fileName.endsWith('.kmz')) {
+    throw AppError.badRequest('Only .kml and .kmz files are allowed');
+  }
+  return { buffer: file.buffer, fileName };
+}
+
+// POST /api/layers/import/folders  (admin only, multipart form: file) — the file's folders, nothing saved
+// → [{ index: 0, name: "Taiz / North", areas: 3, lines: 1, icons: 0 }, …]  (name null = outside every folder)
+export async function readUploadFolders(req: Request, res: Response, next: NextFunction) {
   try {
-    const file = req.file; // added by multer
-    if (!file) throw AppError.badRequest('Choose a .kml or .kmz file');
-
-    const fileName = file.originalname.toLowerCase();
-    if (!fileName.endsWith('.kml') && !fileName.endsWith('.kmz')) {
-      throw AppError.badRequest('Only .kml and .kmz files are allowed');
-    }
-
-    const { name, sideId, country, date } = readLayerFields(req.body);
-    const result = await layersService.importLayer(
-      { file: file.buffer, fileName, name, sideId, country, snapshotDate: date, note: readNote(req.body) },
-      res.locals.adminId,
-    );
-    res.status(result.replaced ? 200 : 201).json(result);
+    const { buffer, fileName } = readUploadedFile(req);
+    res.json(layersService.readUploadFolders(buffer, fileName));
   } catch (err) {
     next(err);
   }
+}
+
+// POST /api/layers/import  (admin only, multipart form)
+// Fields: file (.kml/.kmz), side_id (e.g. 1, optional: without it, country "YE"), date ("YYYY-MM-DD"), and either
+//   name ("Taiz front"): the whole file as one layer, or
+//   layers: JSON [{ "folder": 0, "name": "Taiz front" }, …]: one layer per folder (the folders' index from /import/folders)
+// The side is for new layers: a layer name that already exists keeps its own side.
+export async function importLayer(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { buffer, fileName } = readUploadedFile(req);
+    const parts = readParts(req.body);
+    const { sideId, country, date } = readSideAndDate(req.body);
+    const result = await layersService.importLayer(
+      { file: buffer, fileName, parts, sideId, country, snapshotDate: date, note: readNote(req.body) },
+      res.locals.adminId,
+    );
+    res.status(result.layers.every((l) => l.replaced) ? 200 : 201).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// The layers of an upload: "layers" (one per folder, as JSON text: a form only sends text), else "name" (the whole file)
+function readParts(body: any): ImportLayerPart[] {
+  if (body?.layers === undefined) return [{ folder: null, name: readLayerName(body?.name) }];
+  let list: unknown;
+  try {
+    list = JSON.parse(String(body.layers));
+  } catch {
+    throw AppError.badRequest('layers must be a list');
+  }
+  if (!Array.isArray(list) || list.length === 0) throw AppError.badRequest('Choose at least one folder');
+  if (list.length > 200) throw AppError.badRequest('Too many layers (max 200)');
+  return list.map((item: any) => {
+    const folder = item?.folder === null ? null : Number(item?.folder);
+    if (folder !== null && (!Number.isInteger(folder) || folder < 0)) throw AppError.badRequest('Unknown folder in the file');
+    return { folder, name: readLayerName(item?.name) };
+  });
 }
 
 // DELETE /api/layers/:id  (admin only) — deletes one version
@@ -189,11 +227,18 @@ function readNote(body: any): string | null {
 // Layer name, side and date are needed for both upload and save. Throws 400 if they are wrong.
 // The side is optional: without one, the layer needs its country (country: "YE").
 function readLayerFields(body: any): { name: string; sideId: number | null; country: string | null; date: string } {
-  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  return { name: readLayerName(body?.name), ...readSideAndDate(body) };
+}
+
+function readLayerName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
   if (name.length < 1 || name.length > 150) {
     throw AppError.badRequest('Layer name is required (max 150 characters)');
   }
+  return name;
+}
 
+function readSideAndDate(body: any): { sideId: number | null; country: string | null; date: string } {
   // Number(): a form upload sends "1" as text, the editor sends 1 as a number
   const rawSide = body?.side_id;
   const noSide = rawSide === undefined || rawSide === null || rawSide === '' || rawSide === 'null';
@@ -215,5 +260,5 @@ function readLayerFields(body: any): { name: string; sideId: number | null; coun
     throw AppError.badRequest('date cannot be in the future');
   }
 
-  return { name, sideId, country: sideId === null ? country : null, date };
+  return { sideId, country: sideId === null ? country : null, date };
 }

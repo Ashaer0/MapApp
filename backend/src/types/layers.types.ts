@@ -50,15 +50,36 @@ export interface SaveLayerInput {
   note: string | null;
 }
 
-// What the admin sends to upload a KML/KMZ layer.
+// What the admin sends to upload a KML/KMZ file: the whole file as one layer, or one layer per folder.
 export interface ImportLayerInput {
   file: Buffer;
   fileName: string;
-  name: string;
-  sideId: number | null; // null = no side: then country is needed
-  country: string | null; // the country of a layer without a side, e.g. "YE"
+  parts: ImportLayerPart[]; // at least one
+  sideId: number | null; // the side of NEW layers; null = no side: then country is needed
+  country: string | null; // the country of a new layer without a side, e.g. "YE"
   snapshotDate: string; // "YYYY-MM-DD"
   note: string | null;
+}
+
+// One layer of an upload: a folder of the file (its index in GET folders), or the whole file (folder null).
+// Parts with the same name are joined into one layer.
+export interface ImportLayerPart {
+  folder: number | null;
+  name: string;
+}
+
+// A folder of an uploaded file, before saving (POST /api/layers/import/folders)
+export interface UploadFolder {
+  index: number; // sent back as ImportLayerPart.folder
+  name: string | null; // the folder path, e.g. "Taiz / North"; null = the placemarks outside every folder
+  areas: number;
+  lines: number;
+  icons: number;
+}
+
+// What an upload did: one entry per saved layer
+export interface ImportLayerResult {
+  layers: (SaveLayerResult & { name: string })[];
 }
 
 // What a save or upload did.

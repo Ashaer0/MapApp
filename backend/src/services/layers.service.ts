@@ -1,10 +1,11 @@
 import * as layersRepository from '../repositories/layers.repository';
 import * as sidesRepository from '../repositories/sides.repository';
-import type { ImportLayerInput, SaveLayerInput, SaveLayerResult, VersionMeta } from '../types/layers.types';
+import type { Feature } from 'geojson';
+import type { ImportLayerInput, ImportLayerResult, SaveLayerInput, SaveLayerResult, UploadFolder, VersionMeta } from '../types/layers.types';
 import { AppError } from '../utils/AppError';
 import { createHash } from 'node:crypto';
 import { db } from '../config/db';
-import { readKmlShapes } from '../utils/kml';
+import { NO_FOLDER, readFolders, readKmlShapes } from '../utils/kml';
 import { fileIcons } from './fileIcons.service';
 import { cleanShapes, type CleanShapes } from '../utils/shapes';
 
@@ -51,25 +52,89 @@ export async function getLayerVersions() {
   return layersRepository.findVersions();
 }
 
-// Uploaded KML/KMZ file → one version of the layer
-export async function importLayer(input: ImportLayerInput, adminId: number): Promise<SaveLayerResult> {
-  const features = readKmlShapes(input.file, input.fileName);
-  const shapes = cleanShapes(features);
+// The folders of an uploaded file, with what each would save. Nothing is saved.
+// Folders with nothing drawable (e.g. only a note) are left out.
+export function readUploadFolders(file: Buffer, fileName: string): UploadFolder[] {
+  const folders = readFolders(file, fileName);
+  if (folders.length === 0) throw AppError.badRequest('No shapes found. Is this a valid KML/KMZ file?');
+  return folders
+    .map((folder, index) => {
+      const { areas, lines, icons } = cleanShapes(folder.placemarks);
+      return { index, name: folder.name === NO_FOLDER ? null : folder.name, areas, lines, icons };
+    })
+    .filter((f) => f.areas + f.lines + f.icons > 0);
+}
 
-  // A file that is almost only pins is a list of sites (bases, air defence…), not a frontline.
-  // Here every pin would become an explosion icon, so send the admin to the right import.
-  if (shapes.icons >= 30 && shapes.areas + shapes.lines < shapes.icons / 10) {
-    throw AppError.badRequest(
-      `This file is a list of ${shapes.icons} places (pins), not frontlines. Import it in the Bases tab instead, so each place keeps its own icon.`,
-    );
+// Uploaded KML/KMZ file → one version of each layer: the whole file, or one layer per folder.
+// Everything is checked first, then saved in ONE transaction (all or nothing).
+export async function importLayer(input: ImportLayerInput, adminId: number): Promise<ImportLayerResult> {
+  if (input.parts.length === 0) throw AppError.badRequest('Choose at least one folder');
+  const folders = input.parts.some((p) => p.folder !== null) ? readFolders(input.file, input.fileName) : [];
+
+  // 1. The shapes of every layer. Parts with the same name are joined (names ignore upper / lower case).
+  const layers = new Map<string, { name: string; features: Feature[] }>();
+  for (const part of input.parts) {
+    let features: Feature[];
+    if (part.folder === null) features = readKmlShapes(input.file, input.fileName);
+    else if (Number.isInteger(part.folder) && folders[part.folder]) features = folders[part.folder].placemarks;
+    else throw AppError.badRequest('Unknown folder in the file');
+    const key = part.name.toLowerCase();
+    const layer = layers.get(key) ?? { name: part.name, features: [] };
+    layer.features.push(...features);
+    layers.set(key, layer);
   }
 
-  // Pins with their own picture in the KMZ keep it (icon "file"). Saved only after the check above,
-  // so a rejected file leaves no pictures behind.
-  const icons = fileIcons(input.file, input.fileName);
-  const withIcons = icons.count > 0 ? cleanShapes(await icons.markPins(db, features)) : shapes;
+  // 2. Check every layer before saving anything
+  const planned: { name: string; sideId: number | null; country: string | null; features: Feature[] }[] = [];
+  for (const layer of layers.values()) {
+    const shapes = cleanShapes(layer.features);
+    const label = layers.size > 1 ? `"${layer.name}": ` : '';
+    if (shapes.features.length === 0) throw AppError.badRequest(`${label}There are no shapes to save`);
+    // A file that is almost only pins is a list of sites (bases, air defence…), not a frontline.
+    // Here every pin would become an explosion icon, so send the admin to the right import.
+    if (shapes.icons >= 30 && shapes.areas + shapes.lines < shapes.icons / 10) {
+      throw AppError.badRequest(
+        `${label}This is a list of ${shapes.icons} places (pins), not frontlines. Import it in the Bases tab instead, so each place keeps its own icon.`,
+      );
+    }
+    // A layer that already exists keeps its own side (or its country, without one): this adds a new version of it.
+    // The side chosen in the form is for new layers.
+    const owner = await layersRepository.findOwnerByName(layer.name);
+    if (owner) {
+      planned.push({ name: layer.name, sideId: owner.side_id, country: owner.side_id === null ? owner.country_code : null, features: layer.features });
+    } else {
+      planned.push({ name: layer.name, sideId: input.sideId, country: input.sideId === null ? input.country : null, features: layer.features });
+    }
+  }
+  if (input.sideId !== null && !(await sidesRepository.findById(input.sideId))) throw AppError.badRequest('This side does not exist');
+  if (planned.some((l) => l.sideId === null && !l.country)) throw AppError.badRequest('Choose the country of the layer');
 
-  return saveVersion(input.name, input.sideId, input.country, input.snapshotDate, withIcons, adminId, { note: input.note, source: 'upload' });
+  // 3. Save. Pins with their own picture in the KMZ keep it (icon "file"): pictures are saved in the same
+  //    transaction, so a failed upload leaves none behind.
+  const icons = fileIcons(input.file, input.fileName);
+  const result: ImportLayerResult = { layers: [] };
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    for (const layer of planned) {
+      const shapes = cleanShapes(icons.count > 0 ? await icons.markPins(client, layer.features) : layer.features);
+      const geojson = { type: 'FeatureCollection' as const, features: shapes.features };
+      const saved = await layersRepository.saveVersionWith(client, layer.name, layer.sideId, layer.country, input.snapshotDate, geojson, adminId, {
+        note: input.note,
+        source: 'upload',
+      });
+      result.layers.push({ name: layer.name, ...saved, areas: shapes.areas, lines: shapes.lines, icons: shapes.icons });
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK'); // nothing half-uploaded stays in the database
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  clearLayersCache(); // the public map must show the new versions
+  return result;
 }
 
 // Shapes drawn in the map editor → one version of the layer

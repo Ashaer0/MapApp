@@ -269,3 +269,33 @@ export async function setHidden(name: string, hidden: boolean): Promise<void> {
     await db.query('DELETE FROM hidden_layers WHERE name = $1', [name]);
   }
 }
+// One version saved inside a transaction the caller opened (an upload split into several layers: all or nothing).
+// Same name + date → its shapes are replaced; otherwise a new version. Returns its id and whether it replaced one.
+export async function saveVersionWith(
+  client: PoolClient,
+  name: string,
+  sideId: number | null,
+  countryCode: string | null,
+  snapshotDate: string,
+  geojson: FeatureCollection,
+  createdBy: number,
+  meta: VersionMeta,
+): Promise<{ id: number; replaced: boolean }> {
+  const found = await client.query<{ id: number }>('SELECT id FROM map_layers WHERE name = $1 AND snapshot_date = $2', [name, snapshotDate]);
+  let id = found.rows[0]?.id;
+  const replaced = id !== undefined;
+  if (id !== undefined) {
+    await client.query('DELETE FROM map_layer_features WHERE layer_id = $1', [id]);
+    // updated_at: the version's shapes changed, so its address for the timeline changes too (see timeline.sql)
+    await client.query('UPDATE map_layers SET created_by = $1, updated_at = now() WHERE id = $2', [createdBy, id]);
+  } else {
+    const inserted = await client.query<{ id: number }>(
+      'INSERT INTO map_layers (name, side_id, country_code, snapshot_date, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [name, sideId, sideId === null ? countryCode : null, snapshotDate, createdBy],
+    );
+    id = inserted.rows[0].id;
+  }
+  await client.query('UPDATE map_layers SET note = $1, source = $2 WHERE id = $3', [meta.note, meta.source, id]);
+  await saveShapes(client, id, geojson);
+  return { id, replaced };
+}
