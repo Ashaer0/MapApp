@@ -53,10 +53,11 @@ export interface LayerVersion {
   checked_at: string | null // when someone last confirmed the layer is still right
 }
 
-// What the admin sends to upload a layer.
+// What the admin sends to upload a file: the whole file as one layer (name), or one layer per folder (layers).
 export interface LayerImportInput {
   file: File
-  name: string
+  name?: string
+  layers?: { folder: number; name: string }[] // folder = UploadFolder.index
   sideId: number | null // null = no side: then country is sent
   country: string // "YE": the country of a layer without a side
   date: string // "YYYY-MM-DD"
@@ -80,6 +81,20 @@ export interface SaveLayerResult {
   areas: number
   lines: number
   icons: number // icons + text labels
+}
+
+// A folder of a file about to be uploaded (POST /api/layers/import/folders)
+export interface UploadFolder {
+  index: number
+  name: string | null // "Taiz / North"; null = the placemarks outside every folder
+  areas: number
+  lines: number
+  icons: number
+}
+
+// What an upload did: one entry per saved layer (POST /api/layers/import)
+export interface LayerImportResult {
+  layers: (SaveLayerResult & { name: string })[]
 }
 
 // ---------- The timeline (‹ date ›) ----------

@@ -8,6 +8,7 @@ import {
   getLayerVersions,
   saveLayer,
   importLayer,
+  readUploadFolders,
   deleteLayerVersion,
   setLayerHidden,
   getLayerVersion,
@@ -33,6 +34,7 @@ layersRoutes.get('/versions/:id', requireEditor, getLayerVersion); // one versio
 layersRoutes.post('/versions/:id/restore', requireEditor, restoreLayerVersion); // put an old version back
 layersRoutes.post('/checked', requireEditor, markLayerChecked); // "still right": stop the "not changed" warning
 layersRoutes.post('/', requireEditor, saveLayer); // shapes drawn in the map editor
+layersRoutes.post('/import/folders', requireEditor, upload.single('file'), readUploadFolders); // the file's folders (nothing saved)
 layersRoutes.post('/import', requireEditor, upload.single('file'), importLayer); // KML / KMZ file
 layersRoutes.patch('/visibility', requireEditor, setLayerHidden); // hide / show a layer on the public map
 layersRoutes.delete('/:id', requireEditor, deleteLayerVersion);

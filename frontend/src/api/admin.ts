@@ -11,6 +11,8 @@ import type {
   ImportSummary,
   KmlImportInput,
   LayerImportInput,
+  LayerImportResult,
+  UploadFolder,
   SaveLayerInput,
   SaveLayerResult,
   LayerVersion,
@@ -82,17 +84,26 @@ export async function fetchLayerVersions(): Promise<LayerVersion[]> {
   return data
 }
 
-// Uploads a KML/KMZ file of areas and lines as one version of a layer.
-export async function importLayer(input: LayerImportInput): Promise<SaveLayerResult> {
+// The folders of a KML/KMZ file, before uploading it. Nothing is saved.
+export async function fetchUploadFolders(file: File): Promise<UploadFolder[]> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await api.post<UploadFolder[]>('/layers/import/folders', form)
+  return data
+}
+
+// Uploads a KML/KMZ file of areas and lines: one version of a layer, or of one layer per folder.
+export async function importLayer(input: LayerImportInput): Promise<LayerImportResult> {
   const form = new FormData()
   form.append('file', input.file)
-  form.append('name', input.name)
+  if (input.layers) form.append('layers', JSON.stringify(input.layers)) // a form only sends text, so the list goes as JSON
+  else form.append('name', input.name ?? '')
   if (input.sideId) form.append('side_id', String(input.sideId))
   else form.append('country', input.country)
   form.append('date', input.date)
   if (input.note) form.append('note', input.note)
 
-  const { data } = await api.post<SaveLayerResult>('/layers/import', form)
+  const { data } = await api.post<LayerImportResult>('/layers/import', form)
   return data
 }
 

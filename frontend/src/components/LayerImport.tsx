@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Feature } from 'geojson'
 import {
   deleteLayerVersion,
   fetchAllLayers,
+  fetchUploadFolders,
   fetchLayerVersion,
   fetchLayerVersions,
   importLayer,
@@ -17,11 +18,23 @@ import SidePicker from './SidePicker'
 import CompareMap from './admin/CompareMap'
 import LayerEditor from './admin/LayerEditor'
 import { changeBetween, km2, signedKm2, thumbnail } from './admin/layerShapes'
-import type { LayerVersion, Side } from '../types'
+import type { LayerVersion, Side, UploadFolder } from '../types'
 import { noSide } from '../types/layers'
 
 interface Props {
   onLoggedOut: () => void
+}
+
+// A folder of the chosen file in the upload window: saved as its own layer when "on"
+interface FolderRow extends UploadFolder {
+  on: boolean
+  layerName: string
+}
+
+// "3 areas · 1 line"
+function shapeCount(f: { areas: number; lines: number; icons: number }): string {
+  const part = (n: number, one: string) => (n === 0 ? '' : `${n} ${one}${n === 1 ? '' : 's'}`)
+  return [part(f.areas, 'area'), part(f.lines, 'line'), part(f.icons, 'icon')].filter(Boolean).join(' · ')
 }
 
 // Today's local date as "2026-10-28" (the en-CA format is year-month-day). Asked each time, never kept:
@@ -80,6 +93,10 @@ export default function LayerImport({ onLoggedOut }: Props) {
   const [pickedDate, setPickedDate] = useState<string | null>(null) // null = today (the admin picked no other day)
   const date = pickedDate ?? todayText()
   const [note, setNote] = useState('')
+  // The chosen file's folders, one layer each. null = not read yet, or the file has no folders (one layer, named below)
+  const [folders, setFolders] = useState<FolderRow[] | null>(null)
+  const [readingFile, setReadingFile] = useState(false)
+  const chosenFile = useRef<File | null>(null) // the latest file: an older file's folders arriving late are ignored
   const [creating, setCreating] = useState(false) // the + New layer window
 
   const [message, setMessage] = useState('')
@@ -158,6 +175,8 @@ export default function LayerImport({ onLoggedOut }: Props) {
   function openUpload(layer: Layer | null) {
     setUpload(layer?.name ?? '')
     setFile(null)
+    setFolders(null)
+    chosenFile.current = null
     setName(layer?.name ?? '')
     setCountry(layer?.country_code ?? current)
     setSideId(layer?.side_id ?? null)
@@ -178,16 +197,54 @@ export default function LayerImport({ onLoggedOut }: Props) {
     }
   }
 
+  // A file is chosen. For a new layer, its folders are read: each folder becomes its own layer.
+  // A new version of one layer takes the whole file, so nothing to read.
+  async function chooseFile(chosen: File | null) {
+    setFile(chosen)
+    setFolders(null)
+    setError('')
+    chosenFile.current = chosen
+    if (!chosen || upload) return
+    setReadingFile(true)
+    try {
+      const list = await fetchUploadFolders(chosen)
+      if (chosenFile.current !== chosen) return
+      // Only placemarks outside every folder: one layer, named in the Layer name field
+      if (list.every((f) => f.name === null)) return
+      const fileName = chosen.name.replace(/\.km[lz]$/i, '').trim()
+      setFolders(list.map((f) => ({ ...f, on: true, layerName: (f.name ?? fileName).slice(0, 150) })))
+    } catch (err) {
+      if (chosenFile.current === chosen) handleError(err)
+    } finally {
+      if (chosenFile.current === chosen) setReadingFile(false)
+    }
+  }
+
+  function changeFolder(index: number, change: Partial<FolderRow>) {
+    setFolders((list) => list && list.map((f) => (f.index === index ? { ...f, ...change } : f)))
+  }
+
+  const chosenFolders = folders?.filter((f) => f.on) ?? []
+  const folderNamesMissing = chosenFolders.some((f) => !f.layerName.trim())
+  const layerCount = new Set(chosenFolders.map((f) => f.layerName.trim().toLowerCase())).size // folders with the same name make one layer
+  const canUpload = !!file && !readingFile && country.length === 2 && (folders ? chosenFolders.length > 0 && !folderNamesMissing : true)
+
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault()
-    if (!file || country.length !== 2) return
+    if (!file || !canUpload) return
     setMessage('')
     setError('')
     const saveDate = pickedDate ?? todayText() // today = the moment of the click, not when the page was drawn
     setBusy(true)
     try {
-      const result = await importLayer({ file, name: name.trim(), sideId, country, date: saveDate, note: note.trim() || undefined })
-      setMessage(`Saved "${name.trim()}" for ${showDate(saveDate)}: ${result.areas} areas, ${result.lines} lines, ${result.icons} icons.`)
+      const parts = folders ? { layers: chosenFolders.map((f) => ({ folder: f.index, name: f.layerName.trim() })) } : { name: name.trim() }
+      const result = await importLayer({ file, ...parts, sideId, country, date: saveDate, note: note.trim() || undefined })
+      const saved = result.layers
+      setMessage(
+        saved.length === 1
+          ? `Saved "${saved[0].name}" for ${showDate(saveDate)}: ${saved[0].areas} areas, ${saved[0].lines} lines, ${saved[0].icons} icons.`
+          : `Saved ${saved.length} layers for ${showDate(saveDate)}: ${saved.map((l) => `"${l.name}"`).join(', ')}.`,
+      )
       await load()
       setOpenCountry(sides.find((s) => s.id === sideId)?.country_code ?? country) // show it in its country
       setSearch('')
@@ -478,27 +535,75 @@ export default function LayerImport({ onLoggedOut }: Props) {
               </button>
             </div>
             <div className="amodal-body">
+              {/* Suggests existing names, so a typo doesn't create a new layer */}
+              <datalist id="layer-names">
+                {layers.map((l) => (
+                  <option key={l.name} value={l.name} />
+                ))}
+              </datalist>
               <label className="ev-field">
                 KML or KMZ file
-                <input type="file" accept=".kml,.kmz" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required style={{ height: 'auto', padding: 8 }} />
+                <input type="file" accept=".kml,.kmz" onChange={(e) => chooseFile(e.target.files?.[0] ?? null)} required style={{ height: 'auto', padding: 8 }} />
+                {readingFile && <span className="help">Reading the file's folders…</span>}
               </label>
+              {/* One layer per folder of the file: the admin can rename each, or leave one out */}
+              {folders && (
+                <fieldset className="up-folders">
+                  <legend>
+                    {folders.length === 1 ? '1 folder' : `${folders.length} folders`} · each one is saved as its own layer
+                  </legend>
+                  {folders.map((f) => {
+                    const typed = f.layerName.trim().toLowerCase()
+                    const existing = typed ? layers.find((l) => l.name.toLowerCase() === typed) : undefined
+                    const twice = typed !== '' && chosenFolders.filter((o) => o.layerName.trim().toLowerCase() === typed).length > 1
+                    return (
+                      <div key={f.index} className={`up-folder${f.on ? '' : ' off'}`}>
+                        <input type="checkbox" checked={f.on} onChange={(e) => changeFolder(f.index, { on: e.target.checked })} aria-label={`Upload the folder ${f.name ?? 'outside every folder'}`} />
+                        <div className="up-folder-main">
+                          <div className="up-folder-title">
+                            <bdi>{f.name ?? 'Outside every folder'}</bdi>
+                            <span className="help">{shapeCount(f)}</span>
+                          </div>
+                          {f.on && (
+                            <label className="ev-field">
+                              <input
+                                value={f.layerName}
+                                onChange={(e) => changeFolder(f.index, { layerName: e.target.value })}
+                                list="layer-names"
+                                maxLength={150}
+                                placeholder="Layer name"
+                                aria-label={`Layer name for ${f.name ?? 'the placemarks outside every folder'}`}
+                                aria-invalid={!f.layerName.trim()}
+                                dir="auto"
+                              />
+                              <span className="help">
+                                {!typed
+                                  ? 'Give this layer a name.'
+                                  : existing
+                                    ? `Adds a new version of "${existing.name}" (${existing.side_name ?? 'no side'}, ${nameOf(existing.country_code)}).`
+                                    : 'A new layer.'}
+                                {twice && ' Folders with the same name are joined into one layer.'}
+                              </span>
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </fieldset>
+              )}
               {/* A new version keeps its layer's country and side: only a new layer chooses them */}
               {!upload && (
                 <div className="fl-sides">
                   <SidePicker sides={sides} country={country} sideId={sideId} onCountryChange={setCountry} onSideChange={setSideId} onSideCreated={(side) => setSides([...sides, side])} />
                 </div>
               )}
+              {folders && <p className="help up-side-help">The country and side are for the new layers. A layer that already exists keeps its own.</p>}
               <div className="two">
-                {!upload && (
+                {!upload && !folders && (
                   <label className="ev-field">
                     Layer name
                     <input value={name} onChange={(e) => changeName(e.target.value)} list="layer-names" placeholder="Taiz front" required dir="auto" />
-                    {/* Suggests existing names, so a typo doesn't create a new layer */}
-                    <datalist id="layer-names">
-                      {layers.map((l) => (
-                        <option key={l.name} value={l.name} />
-                      ))}
-                    </datalist>
                   </label>
                 )}
                 <label className="ev-field">
@@ -522,8 +627,8 @@ export default function LayerImport({ onLoggedOut }: Props) {
               <button className="abtn" type="button" onClick={() => setUpload(null)}>
                 Cancel
               </button>
-              <button className="abtn primary" type="submit" disabled={busy || country.length !== 2 || !file}>
-                {busy ? 'Uploading…' : 'Upload and show on map'}
+              <button className="abtn primary" type="submit" disabled={busy || !canUpload}>
+                {busy ? 'Uploading…' : folders && layerCount > 1 ? `Upload ${layerCount} layers and show on map` : 'Upload and show on map'}
               </button>
             </div>
           </form>
