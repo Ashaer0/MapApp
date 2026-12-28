@@ -1,5 +1,5 @@
 // LayerEditor.tsx: The admin's full-screen frontline editor (Frontlines → Edit on map, or + New layer).
-// A big map with the map editor's panel on the right (all its drawing and GIS tools), opened on one layer.
+// The map fills the screen, with the map editor's tools floating on it like Google My Maps, opened on one layer.
 // The previous version can be shown under the drawing as a dashed outline, to see what moved.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
@@ -55,17 +55,20 @@ export default function LayerEditor({ name, side, isNew, current, previous, edit
     }
     const watch = new ResizeObserver(() => m.resize())
     watch.observe(box.current)
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left')
-    m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
+    m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right')
     const b = boundsOf(current)
-    if (b) m.fitBounds(b, { padding: 60, duration: 0, maxZoom: 12 })
+    // Room for the floating layer panel (left) and toolbar (top)
+    const wide = box.current.clientWidth > 900
+    const pad = { top: 90, bottom: 60, left: wide ? 400 : 40, right: 60 }
+    if (b) m.fitBounds(b, { padding: pad, duration: 0, maxZoom: 12 })
     else
       fetch('/borders.json')
         .then((r) => r.json())
         .then((all: { features: Feature[] }) => {
           const country = all.features.filter((f) => (f.properties as { code?: string } | null)?.code === side.country_code)
           const cb = boundsOf(country)
-          if (cb) m.fitBounds(cb, { padding: 40, duration: 0 })
+          if (cb) m.fitBounds(cb, { padding: pad, duration: 0 })
         })
         .catch(() => {}) // stays on the region
     m.on('load', () => {
@@ -116,60 +119,57 @@ export default function LayerEditor({ name, side, isNew, current, previous, edit
     onClose(false)
   }
 
+  // The layer panel's title (top left, like My Maps' map title) and its previous-version toggle
+  const panelTop = (
+    <div className="le-head">
+      <button type="button" className="icon-btn" onClick={back} aria-label="Back to Frontlines" title="Back to Frontlines">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6" />
+        </svg>
+      </button>
+      <div className="le-name">
+        <strong dir="auto">{name}</strong>
+        <small>{isNew ? 'New layer' : `Editing the ${editingDate ? showDate(editingDate) : ''} version`}</small>
+      </div>
+    </div>
+  )
+  const panelBottom = previous && (
+    <label className="le-toggle" title={prevNote || undefined}>
+      <input type="checkbox" checked={showPrev} onChange={(e) => setShowPrev(e.target.checked)} />
+      <span className="le-dash" aria-hidden="true" /> Show the {showDate(previous.date)} version
+    </label>
+  )
+
   return (
     <div className="le" role="region" aria-label={`Editing ${name}`}>
-      <header className="le-top">
-        <button type="button" className="icon-btn" onClick={back} aria-label="Back to Frontlines" title="Back to Frontlines">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
-        </button>
-        <span className="le-swatch" style={{ background: side.color }} aria-hidden="true" />
-        <div className="le-name">
-          <strong dir="auto">{name}</strong>
-          <small>
-            {side.name} · {isNew ? 'new layer' : `editing the ${editingDate ? showDate(editingDate) : ''} version`}
-          </small>
-        </div>
-        <span style={{ flex: 1 }} />
-        {previous && (
-          <label className="le-toggle" title={prevNote || undefined}>
-            <input type="checkbox" checked={showPrev} onChange={(e) => setShowPrev(e.target.checked)} />
-            <span className="le-dash" aria-hidden="true" /> Show the {showDate(previous.date)} version
-          </label>
-        )}
-        {dirty && (
-          <span className="le-dirty">
-            <span aria-hidden="true">●</span> Not saved
-          </span>
-        )}
-      </header>
-
-      <div className="le-body">
-        <div className="le-map">
-          <div ref={box} style={{ position: 'absolute', inset: 0 }} />
-          {failed && <div className="pick-map-off">The map can't load here{!MAPTILER_KEY ? ' (no map key in this build)' : ''}.</div>}
-        </div>
-        <aside className="le-panel" aria-label="Drawing tools">
-          {map ? (
-            <Suspense fallback={<p className="adm-empty">Loading the editor…</p>}>
-              <MapEditor
-                map={map}
-                country={side.country_code}
-                onEditingChange={() => {}}
-                onSaved={async () => {}}
-                bases={[]}
-                events={[]}
-                startLayer={{ name, side }}
-                onDirty={setDirty}
-                onDone={(saved) => onClose(saved)}
-              />
-            </Suspense>
-          ) : (
-            <p className="adm-empty">{failed ? 'The editor needs the map.' : 'Loading the map…'}</p>
+      <div ref={box} style={{ position: 'absolute', inset: 0 }} />
+      {failed && <div className="pick-map-off">The map can't load here{!MAPTILER_KEY ? ' (no map key in this build)' : ''}.</div>}
+      {map ? (
+        <Suspense fallback={<p className="le-loading">Loading the editor…</p>}>
+          <MapEditor
+            map={map}
+            country={side.country_code}
+            onEditingChange={() => {}}
+            onSaved={async () => {}}
+            bases={[]}
+            events={[]}
+            startLayer={{ name, side }}
+            onDirty={setDirty}
+            onDone={(saved) => onClose(saved)}
+            panelTop={panelTop}
+            panelBottom={panelBottom}
+          />
+        </Suspense>
+      ) : (
+        <div className="le-loading">
+          {!failed && 'Loading the map…'}
+          {failed && (
+            <button type="button" className="btn btn-small" onClick={() => onClose(false)}>
+              Back to Frontlines
+            </button>
           )}
-        </aside>
-      </div>
+        </div>
+      )}
     </div>
   )
 }

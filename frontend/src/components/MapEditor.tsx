@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONStoreFeatures, TerraDraw } from 'terra-draw'
+import turfArea from '@turf/area'
+import turfLength from '@turf/length'
 import { fetchAllLayers, saveLayer, setLayerHidden } from '../api/admin'
 import { fetchSides } from '../api/sides'
 import { getErrorMessage, isUnauthorized } from '../api/client'
-import { AREA_TOOL_MODES, HELPER_MODES, cancelDrawing, createDraw, finishDrawing, fromDraw, toDrawFeatures } from '../map/drawTools'
+import { AREA_TOOL_MODES, HELPER_MODES, cancelDrawing, createDraw, editableShapes, finishDrawing, fromDraw, toDrawFeatures } from '../map/drawTools'
 import { DEFAULT_COLOR, enableShapePopups } from '../map/shapesLayer'
 import { ALL, countryName } from '../map/filters'
 import SidePicker from './SidePicker'
@@ -28,6 +30,9 @@ interface Props {
   startLayer?: { name: string; side: Side }
   onDone?: (saved: boolean) => void
   onDirty?: (changed: boolean) => void // there are changes not saved yet (to warn before leaving)
+  // The layer editor's own parts of the floating layer panel: its title (back button, name) and the previous-version toggle
+  panelTop?: ReactNode
+  panelBottom?: ReactNode
 }
 
 // 'gis' = a GIS tool (pick, box select, measure, split) is using the map
@@ -47,6 +52,55 @@ const TOOLS: { tool: Tool; label: string; mode: string; hint: string }[] = [
   { tool: 'text', label: 'Text', mode: 'point', hint: 'Click where the text goes, then type it in the panel.' },
 ]
 
+// The layer editor's toolbar (like Google My Maps): one button per group. The button uses the group's
+// last chosen tool, and its small arrow opens the group's other tools.
+type Group = 'select' | 'area' | 'line' | 'point'
+const GROUPS: { group: Group; label: string; tools: Tool[] }[] = [
+  { group: 'select', label: 'Select', tools: ['select'] },
+  { group: 'area', label: 'Areas', tools: ['area', 'rect', 'circle', 'freehand'] },
+  { group: 'line', label: 'Lines', tools: ['line', 'arrow'] },
+  { group: 'point', label: 'Points', tools: ['fighting', 'explosion', 'text'] },
+]
+
+// The icon of each tool (a 24 × 24 stroke drawing)
+const TOOL_ICONS: Record<Tool, string> = {
+  select: 'M5 3l14 8-6 2-2 6z',
+  area: 'M4 7l8-4 8 5-2 11H7z',
+  rect: 'M4 6h16v12H4z',
+  circle: 'M12 4a8 8 0 100 16 8 8 0 000-16z',
+  freehand: 'M4 15c2-6 5-9 8-6s1 8 4 8 4-5 4-9',
+  line: 'M4 19L20 5',
+  arrow: 'M4 19L19 5M11 5h8v8',
+  fighting: 'M6 6l12 12M18 6L6 18',
+  explosion: 'M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z',
+  text: 'M5 6h14M12 6v13M9 19h6',
+  gis: 'M4 6h16M4 12h16M4 18h10',
+}
+
+// The name a shape shows in the layer panel when it has none
+function shapeKind(p: Record<string, unknown>): Tool {
+  if (p.mode === 'polygon') return 'area'
+  if (p.mode === 'linestring') return p.arrow === true || p.tactical === 'axis' ? 'arrow' : 'line'
+  if (p.icon === 'fighting' || p.icon === 'text') return p.icon
+  return 'explosion'
+}
+const KIND_NAME: Partial<Record<Tool, string>> = { area: 'Area', line: 'Line', arrow: 'Arrow', fighting: 'Fighting', explosion: 'Explosion', text: 'Text' }
+
+function ToolIcon({ tool, color }: { tool: Tool; color?: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={TOOL_ICONS[tool]} />
+    </svg>
+  )
+}
+
+// The corners of a shape, as [lng, lat]
+function cornersOf(geometry: GeoJSONStoreFeatures['geometry']): [number, number][] {
+  if (geometry.type === 'Point') return [geometry.coordinates as [number, number]]
+  if (geometry.type === 'Polygon') return geometry.coordinates[0] as [number, number][]
+  return geometry.coordinates as [number, number][]
+}
+
 // How a new shape looks, depending on the tool that drew it. color = the side's color.
 function defaultProps(tool: Tool, color: string) {
   if (tool === 'area' || tool === 'rect' || tool === 'circle' || tool === 'freehand') return { fill: color, stroke: color, 'fill-opacity': 0.35, 'stroke-width': 1.5 }
@@ -65,7 +119,7 @@ function todayText(): string {
 }
 
 // The admin's editing panel on the map. Only shown when an admin is logged in.
-export default function MapEditor({ map, country: tabCountry, onEditingChange, onSaved, bases, events, startLayer, onDone, onDirty }: Props) {
+export default function MapEditor({ map, country: tabCountry, onEditingChange, onSaved, bases, events, startLayer, onDone, onDirty, panelTop, panelBottom }: Props) {
   const drawRef = useRef<TerraDraw | null>(null)
   const toolRef = useRef<Tool>('select') // the 'finish' event needs the current tool
   const colorRef = useRef(DEFAULT_COLOR) // the side's color, for new shapes (the 'finish' event needs it too)
@@ -94,6 +148,20 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  // The layer editor's look (startLayer given)
+  const [rev, setRev] = useState(0) // counts changes to the shapes, so the panel's list and the shape's card follow them
+  const [menu, setMenu] = useState<Group | null>(null) // the toolbar group whose tools are listed
+  const [groupTool, setGroupTool] = useState<Record<Group, Tool>>({ select: 'select', area: 'area', line: 'line', point: 'fighting' })
+  const [gisOpen, setGisOpen] = useState(false)
+  const [styleOpen, setStyleOpen] = useState(false) // the shape card's Style part
+  const [noteOpen, setNoteOpen] = useState(false) // the save bar's "What changed" box
+  const [cardPos, setCardPos] = useState<{ id: string | number; x: number; y: number; maxH: number } | null>(null)
+
+  // Something in the drawing changed (a shape drawn, moved, restyled, deleted, undone…)
+  function touched() {
+    setChanged(true)
+    setRev((r) => r + 1)
+  }
 
   // If the page closes while editing, remove the drawing tool from the map. The admin's layer editor removes
   // its map first, and the drawing tool then can't find its sources: nothing is left to clean up then.
@@ -188,7 +256,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     draw.on('finish', (id, context) => {
       const mode = draw.getSnapshotFeature(id)?.properties.mode as string | undefined
       if (mode && HELPER_MODES.includes(mode)) return // a GIS helper shape: the GIS tools handle it and remove it
-      setChanged(true)
+      touched()
       if (context.action !== 'draw') return
       // Rectangle / circle / freehand: becomes a normal area (only areas, lines and pins are saved and editable)
       if (mode && AREA_TOOL_MODES.includes(mode)) {
@@ -217,7 +285,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     // Something was done, undone or redone
     draw.on('history', () => {
       setHistory({ undo: draw.canUndo(), redo: draw.canRedo() })
-      setChanged(true)
+      touched()
       // After an undo the selected shape may have changed or be gone: read it again
       setSelected((current) => {
         const feature = current && draw.getSnapshotFeature(current.id)
@@ -281,7 +349,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     if (!selected || !drawRef.current) return
     drawRef.current.updateFeatureProperties(selected.id, changes)
     setSelected({ ...selected, props: { ...selected.props, ...changes } })
-    setChanged(true)
+    touched()
   }
 
   function deleteSelected() {
@@ -289,7 +357,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     drawRef.current.deselectFeature(selected.id)
     drawRef.current.removeFeatures([selected.id])
     setSelected(null)
-    setChanged(true)
+    touched()
   }
 
   async function save() {
@@ -338,6 +406,45 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
     startEditing(startLayer.name, startLayer.side)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layersLoaded])
+
+  // The layer editor: the selected shape's card sits beside the shape, and follows it when the map moves
+  const selectedId = selected?.id
+  useEffect(() => {
+    if (!startLayer || selectedId === undefined) return // the card shows only for the shape it was placed for
+    const place = () => {
+      const geometry = drawRef.current?.getSnapshotFeature(selectedId)?.geometry
+      if (!geometry) return setCardPos(null)
+      const points = cornersOf(geometry).map((c) => map.project(c))
+      const minX = Math.min(...points.map((q) => q.x))
+      const maxX = Math.max(...points.map((q) => q.x))
+      const minY = Math.min(...points.map((q) => q.y))
+      const box = map.getContainer()
+      const W = box.clientWidth
+      const H = box.clientHeight
+      const cardW = 300
+      const left = W > 900 ? 376 : 12 // right of the layer panel
+      let x = maxX + 16 // right of the shape, else left of it
+      if (x + cardW > W - 12) x = minX - cardW - 16
+      x = Math.max(left, Math.min(x, W - cardW - 12))
+      const y = Math.max(72, Math.min(minY, H - 440)) // room for the card with its Style part open
+      setCardPos({ id: selectedId, x, y, maxH: H - y - 12 })
+    }
+    place()
+    map.on('move', place)
+    return () => {
+      map.off('move', place)
+    }
+  }, [map, startLayer, selectedId, rev])
+
+  // A toolbar menu closes when the admin clicks anywhere else
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: MouseEvent) => {
+      if (!(e.target as Element).closest?.('.mm-group')) setMenu(null)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [menu])
 
   // ---------- Not editing: the open country's layers ----------
   if (!editing) {
@@ -433,6 +540,396 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
 
   // ---------- Editing ----------
   const p = selected?.props
+
+  // The selected shape's look: color, thickness, opacity, line type… (the public map's panel and the layer editor's card)
+  const styleFields = p && (
+    <>
+      {p.mode !== 'point' && (
+        <label>
+          Color
+          <input
+            type="color"
+            value={p.stroke ?? p.fill ?? DEFAULT_COLOR}
+            onChange={(e) =>
+              updateSelected(p.mode === 'polygon' ? { fill: e.target.value, stroke: e.target.value } : { stroke: e.target.value })
+            }
+          />
+        </label>
+      )}
+
+      {/* Border of an area / thickness of a line: 0.5 (thin) to 10 (thick).
+          With no width saved: 1.5 for an area's border, 3 for a line (the same as on the map). */}
+      {p.mode !== 'point' && (
+        <label>
+          {p.mode === 'polygon' ? 'Border thickness' : 'Line thickness'}: {p['stroke-width'] ?? (p.mode === 'polygon' ? 1.5 : 3)}
+          <input
+            type="range"
+            min={p.mode === 'polygon' ? 0 : 0.5}
+            max={10}
+            step={0.5}
+            value={p['stroke-width'] ?? (p.mode === 'polygon' ? 1.5 : 3)}
+            onChange={(e) => updateSelected({ 'stroke-width': Number(e.target.value) })}
+          />
+        </label>
+      )}
+
+      {/* How see-through an area's color is: 0% (only the border) to 100% (solid). 35% = the usual. */}
+      {p.mode === 'polygon' && (
+        <label>
+          Fill opacity: {Math.round((p['fill-opacity'] ?? 0.35) * 100)}%
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={p['fill-opacity'] ?? 0.35}
+            onChange={(e) => updateSelected({ 'fill-opacity': Number(e.target.value) })}
+          />
+        </label>
+      )}
+
+      {/* Military drawings (tactical graphics): what this line stands for */}
+      {p.mode === 'linestring' && (
+        <label>
+          Line type
+          <select
+            value={p.tactical ?? ''}
+            onChange={(e) =>
+              updateSelected(
+                e.target.value === ''
+                  ? { tactical: '' }
+                  : { tactical: e.target.value, arrow: false, ...(e.target.value === 'axis' && !p['axis-width'] ? { 'axis-width': 3 } : {}) },
+              )
+            }
+          >
+            {TACTICAL_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {p.mode === 'linestring' && p.tactical === 'axis' && (
+        <label>
+          Arrow width: {p['axis-width'] ?? 3} km
+          <input
+            type="range"
+            min={0.5}
+            max={50}
+            step={0.5}
+            value={p['axis-width'] ?? 3}
+            onChange={(e) => updateSelected({ 'axis-width': Number(e.target.value) })}
+          />
+        </label>
+      )}
+
+      {p.mode === 'linestring' && p.tactical === 'boundary' && (
+        <label>
+          Between units of size
+          <select value={p.echelon ?? ''} onChange={(e) => updateSelected({ echelon: e.target.value })}>
+            <option value="">No mark</option>
+            {ECHELONS.filter((x) => x.value !== 'none').map((x) => (
+              <option key={x.value} value={x.value}>
+                {x.label} ({x.mark})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {p.mode === 'linestring' && p.tactical === 'phase' && <p className="editor-note">The name is shown as "PL name" at both ends.</p>}
+
+      {p.mode === 'linestring' && !p.tactical && (
+        <label className="editor-check">
+          <input type="checkbox" checked={p.arrow === true} onChange={(e) => updateSelected({ arrow: e.target.checked })} />
+          Arrowhead at the end
+        </label>
+      )}
+
+      {p.mode === 'point' && (
+        <label>
+          Type
+          <select value={p.icon ?? 'explosion'} onChange={(e) => updateSelected({ icon: e.target.value })}>
+            <option value="file">Picture</option>
+            <option value="fighting">Fighting</option>
+            <option value="explosion">Explosion</option>
+            <option value="text">Text only</option>
+          </select>
+        </label>
+      )}
+
+      {/* "Picture": choose one of the saved icons, or upload one. Saved without a picture, the pin becomes an explosion. */}
+      {p.mode === 'point' && p.icon === 'file' && (
+        <div className="editor-field">
+          <span className="editor-field-name">Picture</span>
+          <IconPicker value={p.iconId ?? null} onChange={(iconId) => updateSelected({ iconId: iconId ?? '' })} />
+        </div>
+      )}
+    </>
+  )
+
+  // The GIS tools (QGIS-like): pick, measure, edit, analyse, import / export
+  const gisTools = drawRef.current && (
+    <GisTools
+      map={map}
+      draw={drawRef.current}
+      layerName={editing}
+      color={colorRef.current}
+      selectedId={selected?.id ?? null}
+      bases={bases}
+      events={events}
+      onHelperMode={gisMode}
+      onChanged={() => touched()}
+      onKeep={(features) => keptRef.current.push(...features)}
+    />
+  )
+
+  // What changed since the layer was opened: "+18 km² area, +2 shapes"
+  const summary =
+    changed && drawRef.current
+      ? (() => {
+          const now = [...fromDraw(drawRef.current.getSnapshot()), ...fromDraw(keptRef.current)]
+          const nowKm2 = areaKm2(now)
+          const shapeDiff = now.length - startRef.current.shapes
+          return { km2: signedKm2(nowKm2 - startRef.current.km2), nowKm2: km2(nowKm2), shapes: shapeDiff === 0 ? 'Same' : `${shapeDiff > 0 ? '+' : '−'}${Math.abs(shapeDiff)}`, plural: Math.abs(shapeDiff) !== 1, now: now.length }
+        })()
+      : null
+
+  // Pick a tool from the toolbar (the group's button then shows it)
+  function pickTool(group: Group, next: Tool) {
+    setGroupTool((g) => ({ ...g, [group]: next }))
+    setMenu(null)
+    chooseTool(next)
+  }
+
+  // A shape in the layer panel: select it and bring it into view
+  function showShape(id: string | number) {
+    const draw = drawRef.current
+    const geometry = draw?.getSnapshotFeature(id)?.geometry
+    if (!draw || !geometry) return
+    if (toolRef.current !== 'select') chooseTool('select')
+    if (selected && selected.id !== id) draw.deselectFeature(selected.id)
+    justDrawnRef.current = true // no zoomToIfSmall: the map moves here
+    draw.selectFeature(id)
+    justDrawnRef.current = false
+    const corners = cornersOf(geometry)
+    const box = new maplibregl.LngLatBounds(corners[0], corners[0])
+    corners.forEach((c) => box.extend(c))
+    const wide = map.getContainer().clientWidth > 900
+    map.fitBounds(box, { padding: { top: 90, bottom: 70, left: wide ? 400 : 40, right: wide ? 340 : 40 }, maxZoom: Math.max(map.getZoom(), geometry.type === 'Point' ? 10 : 6), duration: 600 })
+  }
+
+  // The full-screen layer editor (Frontlines → Edit on map), laid out like Google My Maps:
+  // the layer panel top left, the toolbar top center, the save bar top right, the shape's card beside it.
+  function renderLayerEditor() {
+    const draw = drawRef.current
+    const shapes = draw ? editableShapes(draw.getSnapshot()) : []
+    const hint = selected ? SELECTED_HINT : tool === 'gis' ? 'Using a GIS tool.' : (TOOLS.find((t) => t.tool === tool)?.hint ?? '')
+    const PALETTE = ['#c8102e', '#e8590c', '#a8730f', '#1f7a4f', '#1a5fb4', '#6b3fa0', '#1d2329', '#ffffff']
+    return (
+      <div className="mm" data-rev={rev}>
+        {/* The layer panel */}
+        <section className="mm-panel" aria-label="Layer">
+          {panelTop}
+          <div className="mm-layer">
+            <span className="mm-swatch" style={{ background: colorRef.current }} aria-hidden="true" />
+            <div className="mm-layer-name">
+              <strong>{side?.name ?? 'No side'}</strong>
+              <small>
+                {countryName(country)} · {shapes.length} {shapes.length === 1 ? 'shape' : 'shapes'}
+              </small>
+            </div>
+          </div>
+          {message && <p className="mm-message">{message}</p>}
+          <ul className="mm-shapes">
+            {shapes.map((f) => {
+              const props = f.properties as { mode?: string; name?: string; stroke?: string; fill?: string; icon?: string; arrow?: boolean; tactical?: string }
+              const kind = shapeKind(props)
+              const color = props.mode === 'point' ? (kind === 'explosion' ? '#e8590c' : colorRef.current) : (props.stroke ?? props.fill ?? colorRef.current)
+              const feature = { type: 'Feature' as const, geometry: f.geometry, properties: {} }
+              const size = props.mode === 'polygon' ? km2(turfArea(feature) / 1e6) : props.mode === 'linestring' ? `${turfLength(feature).toFixed(1).replace(/\.0$/, '')} km` : ''
+              return (
+                <li key={String(f.id)}>
+                  <button type="button" className={selected?.id === f.id ? 'mm-shape on' : 'mm-shape'} onClick={() => showShape(f.id!)}>
+                    <ToolIcon tool={kind} color={color} />
+                    <span className="mm-shape-name" dir="auto">
+                      {props.name || KIND_NAME[kind]}
+                    </span>
+                    <span className="mm-shape-size">{size}</span>
+                  </button>
+                </li>
+              )
+            })}
+            {shapes.length === 0 && <li className="mm-empty">No shapes yet. Draw one with the tools at the top.</li>}
+          </ul>
+          {panelBottom}
+        </section>
+
+        {/* The toolbar */}
+        <div className="mm-toolbar" role="toolbar" aria-label="Drawing tools">
+          <button type="button" className="mm-tb" onClick={() => drawRef.current?.undo()} disabled={!history.undo} title="Undo (Ctrl+Z)" aria-label="Undo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M9 14L4 9l5-5" />
+              <path d="M4 9h11a5 5 0 010 10h-3" />
+            </svg>
+          </button>
+          <button type="button" className="mm-tb" onClick={() => drawRef.current?.redo()} disabled={!history.redo} title="Redo (Ctrl+Y)" aria-label="Redo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M15 14l5-5-5-5" />
+              <path d="M20 9H9a5 5 0 000 10h3" />
+            </svg>
+          </button>
+          <span className="mm-sep" aria-hidden="true" />
+          {GROUPS.map((g) => {
+            const current = groupTool[g.group]
+            const label = TOOLS.find((t) => t.tool === current)!.label
+            return (
+              <div key={g.group} className="mm-group">
+                <button type="button" className={g.tools.includes(tool) ? 'mm-tb on' : 'mm-tb'} onClick={() => pickTool(g.group, current)} title={label} aria-label={label} aria-pressed={g.tools.includes(tool)}>
+                  <ToolIcon tool={current} />
+                </button>
+                {g.tools.length > 1 && (
+                  <button type="button" className="mm-tb mm-more" onClick={() => setMenu(menu === g.group ? null : g.group)} aria-label={`More ${g.label.toLowerCase()}`} aria-expanded={menu === g.group}>
+                    <svg width="8" height="8" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+                      <path d="M1 3h8L5 8z" />
+                    </svg>
+                  </button>
+                )}
+                {menu === g.group && (
+                  <div className="mm-menu" role="menu">
+                    {g.tools.map((t) => (
+                      <button key={t} type="button" role="menuitem" className={t === tool ? 'on' : ''} onClick={() => pickTool(g.group, t)}>
+                        <ToolIcon tool={t} /> {TOOLS.find((x) => x.tool === t)!.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          <span className="mm-sep" aria-hidden="true" />
+          <button type="button" className={gisOpen || tool === 'gis' ? 'mm-tb mm-text on' : 'mm-tb mm-text'} onClick={() => setGisOpen(!gisOpen)} aria-expanded={gisOpen} aria-label="GIS tools">
+            <ToolIcon tool="gis" /> <span className="mm-label">GIS tools</span>
+          </button>
+        </div>
+
+        {/* The GIS tools, under the toolbar. Kept on the page when closed: a GIS tool may still be using the map. */}
+        <div className="editor mm-gis" hidden={!gisOpen}>
+          <div className="mm-card-head">
+            <strong>GIS tools</strong>
+            <button type="button" className="mm-ic" onClick={() => setGisOpen(false)} aria-label="Close the GIS tools">
+              <ToolIcon tool="fighting" />
+            </button>
+          </div>
+          {gisTools}
+        </div>
+
+        {/* The save bar */}
+        <div className="mm-save">
+          {changed && (
+            <span className="mm-dirty">
+              <span aria-hidden="true">●</span> Not saved
+            </span>
+          )}
+          {summary && (
+            <span className="mm-summary" aria-live="polite">
+              {summary.km2} · {summary.shapes === 'Same' ? 'same shapes' : `${summary.shapes} ${summary.plural ? 'shapes' : 'shape'}`}
+            </span>
+          )}
+          <label className="mm-date">
+            Date
+            <input type="date" value={date} max={todayText()} onChange={(e) => setPickedDate(e.target.value || null)} />
+          </label>
+          <div className="mm-group">
+            <button type="button" className={note.trim() ? 'mm-btn has-note' : 'mm-btn'} onClick={() => setNoteOpen(!noteOpen)} aria-expanded={noteOpen}>
+              What changed{note.trim() ? ' ✓' : '…'}
+            </button>
+            {noteOpen && (
+              <div className="mm-note">
+                <label>
+                  What changed <small>(optional, for the team)</small>
+                  <textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Advance west of the town after the 25 Dec reports." dir="auto" autoFocus />
+                </label>
+                <button type="button" className="btn btn-small" onClick={() => setNoteOpen(false)}>
+                  Done
+                </button>
+              </div>
+            )}
+          </div>
+          <button type="button" className="btn btn-small" onClick={save} disabled={busy}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+          {error && <p className="error mm-error">{error}</p>}
+        </div>
+
+        {/* The selected shape's card, beside it on the map */}
+        {selected && p && cardPos?.id === selected.id && (
+          <div className="editor mm-card" style={{ left: cardPos.x, top: cardPos.y, maxHeight: cardPos.maxH }} role="dialog" aria-label="Shape">
+            <div className="mm-card-head">
+              <input className="mm-card-name" value={p.name ?? ''} onChange={(e) => updateSelected({ name: e.target.value })} placeholder={p.icon === 'text' ? 'Text' : `${KIND_NAME[shapeKind(p)]} name`} aria-label={p.icon === 'text' ? 'Text' : 'Name'} dir="auto" />
+              <button type="button" className="mm-ic" onClick={() => drawRef.current?.deselectFeature(selected.id)} aria-label="Close">
+                <ToolIcon tool="fighting" />
+              </button>
+            </div>
+            <textarea rows={2} value={p.description ?? ''} onChange={(e) => updateSelected({ description: e.target.value })} placeholder="Description" aria-label="Description" dir="auto" />
+            {styleOpen && (
+              <div className="mm-style">
+                {p.mode !== 'point' && (
+                  <div className="mm-palette" role="group" aria-label="Colors">
+                    {PALETTE.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        className={(p.stroke ?? p.fill) === c ? 'mm-sw on' : 'mm-sw'}
+                        style={{ background: c }}
+                        aria-label={c}
+                        onClick={() => updateSelected(p.mode === 'polygon' ? { fill: c, stroke: c } : { stroke: c })}
+                      />
+                    ))}
+                  </div>
+                )}
+                {styleFields}
+              </div>
+            )}
+            <div className="mm-card-foot">
+              <button type="button" className={styleOpen ? 'mm-ic on' : 'mm-ic'} onClick={() => setStyleOpen(!styleOpen)} title="Style" aria-label="Style" aria-expanded={styleOpen}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M5 11l7-7 7 7-7 7z" />
+                  <path d="M19 15c1 1.5 1.5 2.5 1.5 3a1.5 1.5 0 01-3 0c0-.5.5-1.5 1.5-3z" />
+                </svg>
+              </button>
+              <span style={{ flex: 1 }} />
+              <button type="button" className="mm-ic" onClick={deleteSelected} title="Delete shape" aria-label="Delete shape">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* How to use the tool, at the bottom (Finish / Cancel while drawing) */}
+        <div className="mm-hint" aria-live="polite">
+          <span>{hint}</span>
+          {drawing && (
+            <>
+              <button type="button" onClick={() => finishDrawing(map)}>
+                Finish
+              </button>
+              <button type="button" onClick={() => cancelDrawing(map)}>
+                Cancel
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (startLayer) return renderLayerEditor()
+
   return (
     <div className="map-panel editor">
       <div className="editor-title">
@@ -479,129 +976,7 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
             <input value={p.name ?? ''} onChange={(e) => updateSelected({ name: e.target.value })} />
           </label>
 
-          {p.mode !== 'point' && (
-            <label>
-              Color
-              <input
-                type="color"
-                value={p.stroke ?? p.fill ?? DEFAULT_COLOR}
-                onChange={(e) =>
-                  updateSelected(p.mode === 'polygon' ? { fill: e.target.value, stroke: e.target.value } : { stroke: e.target.value })
-                }
-              />
-            </label>
-          )}
-
-          {/* Border of an area / thickness of a line: 0.5 (thin) to 10 (thick).
-              With no width saved: 1.5 for an area's border, 3 for a line (the same as on the map). */}
-          {p.mode !== 'point' && (
-            <label>
-              {p.mode === 'polygon' ? 'Border thickness' : 'Line thickness'}: {p['stroke-width'] ?? (p.mode === 'polygon' ? 1.5 : 3)}
-              <input
-                type="range"
-                min={p.mode === 'polygon' ? 0 : 0.5}
-                max={10}
-                step={0.5}
-                value={p['stroke-width'] ?? (p.mode === 'polygon' ? 1.5 : 3)}
-                onChange={(e) => updateSelected({ 'stroke-width': Number(e.target.value) })}
-              />
-            </label>
-          )}
-
-          {/* How see-through an area's color is: 0% (only the border) to 100% (solid). 35% = the usual. */}
-          {p.mode === 'polygon' && (
-            <label>
-              Fill opacity: {Math.round((p['fill-opacity'] ?? 0.35) * 100)}%
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={p['fill-opacity'] ?? 0.35}
-                onChange={(e) => updateSelected({ 'fill-opacity': Number(e.target.value) })}
-              />
-            </label>
-          )}
-
-          {/* Military drawings (tactical graphics): what this line stands for */}
-          {p.mode === 'linestring' && (
-            <label>
-              Line type
-              <select
-                value={p.tactical ?? ''}
-                onChange={(e) =>
-                  updateSelected(
-                    e.target.value === ''
-                      ? { tactical: '' }
-                      : { tactical: e.target.value, arrow: false, ...(e.target.value === 'axis' && !p['axis-width'] ? { 'axis-width': 3 } : {}) },
-                  )
-                }
-              >
-                {TACTICAL_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {p.mode === 'linestring' && p.tactical === 'axis' && (
-            <label>
-              Arrow width: {p['axis-width'] ?? 3} km
-              <input
-                type="range"
-                min={0.5}
-                max={50}
-                step={0.5}
-                value={p['axis-width'] ?? 3}
-                onChange={(e) => updateSelected({ 'axis-width': Number(e.target.value) })}
-              />
-            </label>
-          )}
-
-          {p.mode === 'linestring' && p.tactical === 'boundary' && (
-            <label>
-              Between units of size
-              <select value={p.echelon ?? ''} onChange={(e) => updateSelected({ echelon: e.target.value })}>
-                <option value="">No mark</option>
-                {ECHELONS.filter((x) => x.value !== 'none').map((x) => (
-                  <option key={x.value} value={x.value}>
-                    {x.label} ({x.mark})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {p.mode === 'linestring' && p.tactical === 'phase' && <p className="editor-note">The name is shown as "PL name" at both ends.</p>}
-
-          {p.mode === 'linestring' && !p.tactical && (
-            <label className="editor-check">
-              <input type="checkbox" checked={p.arrow === true} onChange={(e) => updateSelected({ arrow: e.target.checked })} />
-              Arrowhead at the end
-            </label>
-          )}
-
-          {p.mode === 'point' && (
-            <label>
-              Type
-              <select value={p.icon ?? 'explosion'} onChange={(e) => updateSelected({ icon: e.target.value })}>
-                <option value="file">Picture</option>
-                <option value="fighting">Fighting</option>
-                <option value="explosion">Explosion</option>
-                <option value="text">Text only</option>
-              </select>
-            </label>
-          )}
-
-          {/* "Picture": choose one of the saved icons, or upload one. Saved without a picture, the pin becomes an explosion. */}
-          {p.mode === 'point' && p.icon === 'file' && (
-            <div className="editor-field">
-              <span className="editor-field-name">Picture</span>
-              <IconPicker value={p.iconId ?? null} onChange={(iconId) => updateSelected({ iconId: iconId ?? '' })} />
-            </div>
-          )}
+          {styleFields}
 
           <label>
             Description
@@ -618,38 +993,22 @@ export default function MapEditor({ map, country: tabCountry, onEditingChange, o
       {drawRef.current && (
         <div className="editor-section">
           <div className="editor-field-name">GIS tools</div>
-          <GisTools
-            map={map}
-            draw={drawRef.current}
-            layerName={editing}
-            color={colorRef.current}
-            selectedId={selected?.id ?? null}
-            bases={bases}
-            events={events}
-            onHelperMode={gisMode}
-            onChanged={() => setChanged(true)}
-            onKeep={(features) => keptRef.current.push(...features)}
-          />
+          {gisTools}
         </div>
       )}
 
       {/* Save: what changed since the layer was opened, the date it shows, and an optional note */}
       <div className="editor-section editor-save">
-        {changed && drawRef.current && (() => {
-          const now = [...fromDraw(drawRef.current.getSnapshot()), ...fromDraw(keptRef.current)]
-          const nowKm2 = areaKm2(now)
-          const shapeDiff = now.length - startRef.current.shapes
-          return (
-            <div className="editor-summary" aria-live="polite">
-              <span>
-                <strong>{signedKm2(nowKm2 - startRef.current.km2)}</strong> area ({km2(nowKm2)} now)
-              </span>
-              <span>
-                <strong>{shapeDiff === 0 ? 'Same' : `${shapeDiff > 0 ? '+' : '−'}${Math.abs(shapeDiff)}`}</strong> {Math.abs(shapeDiff) === 1 ? 'shape' : 'shapes'} ({now.length} now)
-              </span>
-            </div>
-          )
-        })()}
+        {summary && (
+          <div className="editor-summary" aria-live="polite">
+            <span>
+              <strong>{summary.km2}</strong> area ({summary.nowKm2} now)
+            </span>
+            <span>
+              <strong>{summary.shapes}</strong> {summary.plural ? 'shapes' : 'shape'} ({summary.now} now)
+            </span>
+          </div>
+        )}
         <label>
           Date this map shows
           <input type="date" value={date} max={todayText()} onChange={(e) => setPickedDate(e.target.value || null)} />

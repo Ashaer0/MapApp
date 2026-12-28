@@ -1724,25 +1724,29 @@ table.atable .nowrap {
   position: fixed;
   inset: 0;
   z-index: 80;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
+  background: #dde5dc;
 }
-.le-top {
+/* The layer's title, at the top of the floating layer panel */
+.le-head {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 10px 16px;
-  background: #fff;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px 10px 8px;
   border-bottom: 1px solid var(--border);
+}
+.le-name {
+  min-width: 0;
 }
 .le-name strong {
   display: block;
-  font-size: 15px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .le-name small {
   display: block;
+  margin-top: 2px;
   font-size: 12px;
   color: var(--muted);
 }
@@ -1750,85 +1754,491 @@ table.atable .nowrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
   font-size: 13px;
   cursor: pointer;
 }
 .le-dash {
-  width: 16px;
+  width: 18px;
   border-top: 2px dashed #1d2329;
 }
-.le-dirty {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 17px;
-  background: #fff6e5;
-  color: #8a5300;
-  font-size: 13px;
-  font-weight: 600;
-}
-.le-dirty span {
-  color: #e8590c;
-}
-.le-body {
-  flex: 1;
-  min-height: 0;
+.le-loading {
+  position: absolute;
+  top: 16px;
+  left: 16px;
   display: flex;
-}
-.le-map {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  background: #dde5dc;
-}
-.le-panel {
-  width: 340px;
-  flex: none;
-  overflow-y: auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  margin: 0;
   background: #fff;
-  border-left: 1px solid var(--border);
-}
-/* The map editor's panel sits in the column, not floating on the map */
-.le-panel .map-panel {
-  position: static;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 16px;
-  max-height: none;
-  overflow: visible; /* the column scrolls, so the save box can stick to its bottom */
-  width: auto;
-}
-@media (max-width: 860px) {
-  .le-body {
-    flex-direction: column;
-  }
-  .le-map {
-    flex: none;
-    height: 50vh;
-  }
-  .le-panel {
-    flex: 1;
-    min-height: 0;
-    width: auto;
-    border-left: 0;
-    border-top: 1px solid var(--border);
-  }
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(16, 24, 32, 0.3);
+  font-size: 13px;
+  color: var(--muted);
 }
 
-/* In the full-screen editor the save box stays in view at the bottom of the panel */
-.le-panel .editor-save {
-  position: sticky;
-  bottom: -16px;
-  margin: 0 -16px -16px;
-  padding: 12px 16px 16px;
+/* ---------- The editor's tools on the map, laid out like Google My Maps ---------- */
+.mm {
+  position: absolute;
+  inset: 0;
+  pointer-events: none; /* the map under it takes the clicks… */
+  font-size: 13px;
+  color: var(--text);
+}
+.mm > * {
+  pointer-events: auto; /* …except on the boxes */
+}
+.mm-panel,
+.mm-toolbar,
+.mm-save,
+.mm-card,
+.mm-gis,
+.mm-menu,
+.mm-note {
   background: #fff;
-  box-shadow: 0 -6px 12px -8px rgba(16, 24, 32, 0.2);
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(16, 24, 32, 0.3);
+}
+
+/* The layer panel: top left */
+.mm-panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 344px;
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.mm-layer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 6px;
+}
+.mm-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+.mm-layer-name strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mm-layer-name small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mm-message {
+  margin: 4px 16px;
+  font-size: 12px;
+  color: #8a5300;
+}
+.mm-shapes {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 8px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.mm-shape {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 16px 6px 38px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+.mm-shape svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.mm-shape:hover {
+  background: var(--bg);
+}
+.mm-shape.on {
+  background: var(--tint);
+}
+.mm-shape-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-shape-size {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mm-empty {
+  padding: 8px 16px 8px 38px;
+  color: var(--muted);
+}
+
+/* The toolbar: top, right of the layer panel */
+.mm-toolbar {
+  position: absolute;
+  top: 16px;
+  left: 376px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+.mm-sep {
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.mm-group {
+  position: relative;
+  display: flex;
+}
+.mm-tb {
+  height: 40px;
+  min-width: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: #3c4043;
+  cursor: pointer;
+}
+.mm-tb:hover:not(:disabled) {
+  background: #f1f3f4;
+}
+.mm-tb.on {
+  background: var(--tint);
+  color: var(--accent);
+}
+.mm-tb:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.mm-tb.mm-more {
+  min-width: 18px;
+  padding: 0 3px;
+  margin-left: -2px;
+}
+.mm-menu {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  z-index: 3;
+  min-width: 180px;
+  padding: 6px 0;
+}
+.mm-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+.mm-menu button:hover {
+  background: var(--bg);
+}
+.mm-menu button.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The GIS tools, under the toolbar */
+.mm-gis.editor {
+  position: absolute;
+  top: 72px;
+  left: 376px;
+  right: auto;
+  width: 300px;
+  max-height: calc(100% - 88px);
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+}
+.mm-gis[hidden] {
+  display: none;
+}
+
+/* The save bar: top right */
+.mm-save {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 6px 6px 6px 14px;
+  box-sizing: border-box;
+}
+.mm-dirty {
+  font-weight: 600;
+  color: #8a5300;
+}
+.mm-dirty span {
+  color: #e8590c;
+}
+.mm-summary {
+  color: var(--muted);
+}
+.mm-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.mm-date input,
+.mm-btn {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  box-sizing: border-box;
+}
+.mm-btn {
+  cursor: pointer;
+}
+.mm-btn:hover {
+  border-color: var(--accent);
+}
+.mm-btn.has-note {
+  color: var(--success);
+}
+.mm-save > .btn {
+  height: 34px;
+  padding: 0 18px;
+}
+.mm-note {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  z-index: 3;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px;
+}
+.mm-note label {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mm-note textarea {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  resize: vertical;
+}
+.mm-error {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: end;
+}
+
+/* The selected shape's card, beside the shape */
+.mm-card.editor {
+  position: absolute;
+  right: auto;
+  width: 300px;
+  padding: 0;
+  gap: 0;
+  overflow-y: auto;
   z-index: 2;
+}
+.mm-card.editor > * {
+  flex-shrink: 0; /* the card scrolls when it is too tall; its parts keep their size */
+}
+.mm-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mm-card .mm-card-head {
+  padding: 10px 8px 6px 16px;
+}
+.mm-gis .mm-card-head {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.editor input.mm-card-name {
+  flex: 1;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.mm-card > textarea {
+  width: calc(100% - 32px);
+  margin: 6px 16px 10px;
+  resize: vertical;
+}
+.mm-style {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.mm-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mm-sw {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line-strong);
+  cursor: pointer;
+}
+.mm-sw.on {
+  box-shadow: 0 0 0 2px var(--text);
+}
+.mm-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--border);
+}
+.mm-ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mm-ic:hover {
+  background: #f1f3f4;
+  color: var(--text);
+}
+.mm-ic.on {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+/* How to use the tool: bottom center */
+.mm-hint {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 140px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 4px;
+  background: #1d2329;
+  color: #fff;
+  font-size: 13px;
+}
+.mm-hint button {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 4px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.mm-hint button:first-of-type {
+  background: #fff;
+  color: #1d2329;
+}
+
+/* Narrow screens: the panel and the toolbar stack at the top, the save bar goes to the bottom */
+@media (max-width: 900px) {
+  .mm-panel {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 34%;
+  }
+  .mm-toolbar {
+    top: calc(34% + 16px);
+    left: 8px;
+    flex-wrap: wrap;
+  }
+  .mm-gis.editor {
+    top: calc(34% + 72px);
+    left: 8px;
+    max-height: 40%;
+  }
+  .mm-toolbar .mm-label,
+  .mm-summary {
+    display: none;
+  }
+  .mm-save {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+  }
+  .mm-note {
+    top: auto;
+    bottom: 44px;
+  }
+  .mm-hint {
+    bottom: 124px; /* above the save bar, which can take two lines */
+    max-width: calc(100% - 32px);
+  }
+  .le .maplibregl-ctrl-bottom-right {
+    bottom: 110px;
+  }
 }
