@@ -16,6 +16,7 @@ import HistoryAdmin from '../components/HistoryAdmin'
 import AdsAdmin from '../components/AdsAdmin'
 import OrbatAdmin from '../components/OrbatAdmin'
 import CommunityAdmin from '../components/CommunityAdmin'
+import EmailSettingsPanel from '../components/EmailSettings'
 import Dashboard from '../components/admin/Dashboard'
 import ReviewQueue from '../components/admin/ReviewQueue'
 import CommandPalette, { type Command } from '../components/admin/CommandPalette'
@@ -37,6 +38,7 @@ type Tab =
   | 'community'
   | 'ads'
   | 'users'
+  | 'email'
   | 'account'
 
 type Group = '' | 'Map' | 'Publish' | 'Site'
@@ -57,6 +59,7 @@ const TABS: { tab: Tab; label: string; min: Role; group: Group; hash: string; ic
   { tab: 'community', label: 'Community', min: 'editor', group: 'Publish', hash: 'community', icon: <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M22 21a7 7 0 0 0-4-6.3" /> },
   { tab: 'ads', label: 'Ads', min: 'admin', group: 'Site', hash: 'ads', icon: <path d="M3 6h18v12H3zM7 15l2-6 2 6M7.7 13h2.6M14 9v6h1.5a3 3 0 0 0 0-6z" /> },
   { tab: 'users', label: 'Users', min: 'admin', group: 'Site', hash: 'users', icon: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /> },
+  { tab: 'email', label: 'Email', min: 'admin', group: 'Site', hash: 'email', icon: <path d="M3 6h18v12H3zM3 7l9 6 9-6" /> },
 ]
 // Screens that are not in the menu, and the roles that may open them
 const EXTRA: { tab: Tab; min: Role; hash: string }[] = [
@@ -275,6 +278,7 @@ export default function AdminPage() {
           {tab === 'orbat' && <OrbatAdmin onLoggedOut={handleLogout} />}
           {tab === 'community' && <CommunityAdmin onLoggedOut={handleLogout} />}
           {tab === 'ads' && <AdsAdmin onLoggedOut={handleLogout} />}
+          {tab === 'email' && <EmailSettingsPanel onLoggedOut={handleLogout} />}
           {tab === 'users' && <UsersAdmin meId={me?.id ?? null} onLoggedOut={handleLogout} />}
           {tab === 'account' && role && (
             <AccountPanel

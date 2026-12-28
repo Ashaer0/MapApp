@@ -5,11 +5,13 @@ import { startTelegramAlerts } from './listeners/telegramAlerts';
 import { startNewsFeeds } from './listeners/newsFeeds';
 import { startSeaFires } from './listeners/seaFires';
 import { startLandFires } from './listeners/landFires';
+import { loadEmailSettings } from './utils/mailer';
 
 async function start() {
   try {
     await checkDbConnection();
     console.log('Database connected');
+    await loadEmailSettings(); // the email settings saved in the admin panel
   } catch (err) {
     console.error('Could not connect to the database:', err);
     process.exit(1);
