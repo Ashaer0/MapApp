@@ -498,3 +498,48 @@
     white-space: nowrap;
   }
 }
+
+/* ---------- Site → Email ---------- */
+.em-card h3 {
+  margin: 18px 0 6px;
+}
+
+.em-status {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f6f7f8;
+  border: 1px solid var(--line, #e3e7ea);
+}
+
+.em-row {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.em-row > label {
+  margin: 0;
+}
+
+.em-grow {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.em-port {
+  flex: 0 0 150px;
+}
+
+.em-pass {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.em-pass input {
+  flex: 1;
+  min-width: 0;
+}
+
+.em-test {
+  flex: none;
+}
