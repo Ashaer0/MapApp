@@ -20,8 +20,7 @@ export interface PreviewFolder {
   // and the ones missing from it by name, e.g. { 'SA-2': 28 } (add them in the Weapons tab first)
   systems: { linked: number; missing: Record<string, number> };
   countries: Record<string, number>; // pins per country found from the borders, e.g. { YE: 36, SA: 2 }
-  sideId: number | null; // frontlines: the guessed side (null = the admin must choose)
-  layerName: string; // frontlines: the layer name (the folder's name)
+  layerName: string; // frontlines: the layer name (the folder's name). Every folder is a layer without a side.
 }
 
 export interface MapImportPreview {
@@ -35,7 +34,6 @@ export interface FolderChoice {
   action: FolderAction;
   typeCode?: string; // bases: the type for unclear pins
   fileCountry?: boolean; // bases / events: true = every pin gets the file's country (not the one found from the borders)
-  sideId?: number; // layer
   layerName?: string; // layer
   eventTypeId?: number; // events
 }

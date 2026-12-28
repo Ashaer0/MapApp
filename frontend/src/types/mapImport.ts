@@ -18,8 +18,7 @@ export interface PreviewFolder {
   // Air defence / radar pins: found in Weapons (their range shows), and the systems missing from it, e.g. { 'SA-2': 28 }
   systems: { linked: number; missing: Record<string, number> }
   countries: Record<string, number> // pins per country, e.g. { YE: 40, SA: 1 }
-  sideId: number | null
-  layerName: string
+  layerName: string // every folder is a layer without a side
 }
 
 export interface MapImportPreview {
@@ -33,7 +32,6 @@ export interface FolderChoice {
   action: FolderAction
   typeCode?: string
   fileCountry?: boolean
-  sideId?: number | null
   layerName?: string
   eventTypeId?: number | null
 }

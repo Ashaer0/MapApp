@@ -115,7 +115,8 @@ export async function insertEvent(
 export async function saveLayerVersion(
   client: PoolClient,
   name: string,
-  sideId: number,
+  sideId: number | null, // null = a layer without a side: then countryCode is its country
+  countryCode: string | null,
   snapshotDate: string,
   geojson: FeatureCollection,
   createdBy: number,
@@ -134,8 +135,8 @@ export async function saveLayerVersion(
   }
 
   const inserted = await client.query<{ id: number }>(
-    'INSERT INTO map_layers (name, side_id, snapshot_date, created_by) VALUES ($1, $2, $3, $4) RETURNING id',
-    [name, sideId, snapshotDate, createdBy],
+    'INSERT INTO map_layers (name, side_id, country_code, snapshot_date, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    [name, sideId, sideId === null ? countryCode : null, snapshotDate, createdBy],
   );
   await saveShapes(client, inserted.rows[0].id, geojson);
   return false;

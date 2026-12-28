@@ -7,7 +7,6 @@ import * as eventsRepository from '../repositories/events.repository';
 import * as layersRepository from '../repositories/layers.repository';
 import * as locationsRepository from '../repositories/locations.repository';
 import * as mapImportRepository from '../repositories/mapImport.repository';
-import * as sidesRepository from '../repositories/sides.repository';
 import * as weaponsRepository from '../repositories/weapons.repository';
 import {
   FOLDER_ACTIONS,
@@ -20,7 +19,7 @@ import {
 import { AppError } from '../utils/AppError';
 import { classifyFolder, classifyIcon, classifySite } from '../utils/classifySite';
 import { pinPoint, readFolders, type KmlFolder } from '../utils/kml';
-import { frontlineIcon, guessSide, isSkipFolder, isStrikeFolder } from '../utils/mapImportRules';
+import { frontlineIcon, isSkipFolder, isStrikeFolder } from '../utils/mapImportRules';
 import { cleanShapes, cleanText } from '../utils/shapes';
 import { makeSystemFinder } from '../utils/systemMatch';
 import { checkCountry } from './countries.service';
@@ -133,7 +132,6 @@ async function checkFile(country: string, file: Buffer, fileName: string) {
 export async function previewMap(file: Buffer, fileName: string, country: string): Promise<MapImportPreview> {
   const folders = await checkFile(country, file, fileName);
   const typeCodes = new Set((await locationsRepository.findTypes()).map((t) => t.code));
-  const sides = await sidesRepository.findAll();
   const icons = fileIcons(file, fileName); // the pictures inside a KMZ (none in a .kml)
   const findSystem = makeSystemFinder(await weaponsRepository.findAll());
 
@@ -171,7 +169,6 @@ export async function previewMap(file: Buffer, fileName: string, country: string
       }
     });
 
-    const shapeNames = folder.placemarks.map((p) => cleanText(p.properties?.name) ?? '');
     return {
       index,
       name: folder.name,
@@ -183,7 +180,6 @@ export async function previewMap(file: Buffer, fileName: string, country: string
       typeCode: unclearType,
       systems,
       countries,
-      sideId: guessSide(folder.name, shapeNames, sides, country),
       layerName: folder.name.slice(0, 150),
     };
   });
@@ -196,7 +192,7 @@ export async function previewMap(file: Buffer, fileName: string, country: string
 export interface ImportMapInput {
   file: Buffer;
   fileName: string;
-  country: string; // the file's main country: for pins outside every border, and for guessing sides
+  country: string; // the file's main country: for pins outside every border, and the country of new frontline layers
   date: string; // "2026-11-19": the date of the frontline versions and of the strikes
   choices: FolderChoice[];
 }
@@ -206,7 +202,6 @@ export async function importMap(input: ImportMapInput, adminId: number): Promise
 
   const types = new Map((await locationsRepository.findTypes()).map((t) => [t.code, t]));
   const eventTypes = new Map((await eventsRepository.findTypes()).map((t) => [t.id, t]));
-  const sides = new Map((await sidesRepository.findAll()).map((s) => [s.id, s]));
 
   // Finds an air defence / radar pin's system in the weapons table ("SA-2" → the weapon "S-75")
   const findSystem = makeSystemFinder(await weaponsRepository.findAll());
@@ -234,7 +229,6 @@ export async function importMap(input: ImportMapInput, adminId: number): Promise
       throw AppError.badRequest(`"${folderName}": choose an event type`);
     }
     if (choice.action === 'layer') {
-      if (!sides.has(Number(choice.sideId))) throw AppError.badRequest(`"${folderName}": choose a side`);
       const name = (choice.layerName ?? '').trim();
       if (name.length < 1 || name.length > 150) throw AppError.badRequest(`"${folderName}": the layer name is required (max 150)`);
       choice.layerName = name;
@@ -242,15 +236,13 @@ export async function importMap(input: ImportMapInput, adminId: number): Promise
     choices.set(choice.index, choice);
   }
 
-  // 2. Frontline layers: folders with the same layer name are joined into one layer
-  const layers = new Map<string, { name: string; sideId: number; features: Feature[] }>();
+  // 2. Frontline layers: every folder is a layer without a side, in the file's main country.
+  //    Folders with the same layer name are joined into one layer.
+  const layers = new Map<string, { name: string; sideId: number | null; country: string | null; features: Feature[] }>();
   for (const [index, choice] of choices) {
     if (choice.action !== 'layer') continue;
     const key = choice.layerName!.toLowerCase(); // layer names ignore upper / lower case, like the database
-    const layer = layers.get(key) ?? { name: choice.layerName!, sideId: Number(choice.sideId), features: [] };
-    if (layer.sideId !== Number(choice.sideId)) {
-      throw AppError.badRequest(`Two folders use the layer name "${layer.name}" with different sides`);
-    }
+    const layer = layers.get(key) ?? { name: choice.layerName!, sideId: null, country: input.country, features: [] };
     // Pins in a frontline folder become an explosion / fighting icon, or just their name on the map
     for (const placemark of folders[index].placemarks) {
       const p = placemark.properties ?? {};
@@ -262,11 +254,12 @@ export async function importMap(input: ImportMapInput, adminId: number): Promise
     }
     layers.set(key, layer);
   }
-  // A layer name always stays with the same side (like the Frontlines tab)
+  // A layer that already exists keeps its side (or its country, without one): the import adds a new version of it
   for (const layer of layers.values()) {
     const owner = await layersRepository.findOwnerByName(layer.name);
-    if (owner && owner.side_id !== layer.sideId) {
-      throw AppError.conflict(`The layer "${layer.name}" already belongs to another side. Use a different layer name.`);
+    if (owner) {
+      layer.sideId = owner.side_id;
+      layer.country = owner.side_id === null ? owner.country_code : null;
     }
   }
   // Checked now (too many shapes → error before anything is saved). Saved inside the transaction below.
@@ -370,7 +363,7 @@ export async function importMap(input: ImportMapInput, adminId: number): Promise
       if (shapes.features.length === 0) continue; // nothing drawable in it
 
       const geojson = { type: 'FeatureCollection' as const, features: shapes.features };
-      const replaced = await mapImportRepository.saveLayerVersion(client, layer.name, layer.sideId, input.date, geojson, adminId);
+      const replaced = await mapImportRepository.saveLayerVersion(client, layer.name, layer.sideId, layer.country, input.date, geojson, adminId);
       result.layers.push({ name: layer.name, replaced, areas: shapes.areas, lines: shapes.lines, icons: shapes.icons });
     }
 
