@@ -2,8 +2,10 @@ import * as maplibregl from 'maplibre-gl'
 import type { Feature, FeatureCollection, Position } from 'geojson'
 import type { MapLayer } from '../types'
 import { buildPopup } from './popup'
+import { tacticalShapes } from './tactical'
 import fightingIcon from '../assets/icons/fighting.png'
 import explosionIcon from '../assets/icons/explosion.png'
+import baseIcon from '../assets/icons/military_base.png'
 import arrowheadIcon from '../assets/icons/arrowhead.png'
 
 export const DEFAULT_COLOR = '#e5484d' // used when a shape has no color
@@ -20,7 +22,7 @@ export function arePopupsEnabled() {
 
 // Events and bases have their own clicks (eventsLayer.ts, locationsLayer.ts).
 // True if there is one at this spot, so the other popups (frontlines, sirens) don't open as well.
-const POINT_LAYERS = ['events-clusters', 'events-pins', 'locations-clusters', 'locations-dots', 'locations-icons']
+const POINT_LAYERS = ['events-clusters', 'events-pins', 'locations-clusters', 'locations-dots', 'locations-icons', 'orbat-units']
 export function isOnPoint(map: maplibregl.Map, where: maplibregl.PointLike | [maplibregl.PointLike, maplibregl.PointLike]): boolean {
   const layers = POINT_LAYERS.filter((id) => map.getLayer(id))
   return layers.length > 0 && map.queryRenderedFeatures(where, { layers }).length > 0
@@ -64,7 +66,7 @@ function buildData(layers: MapLayer[]): FeatureCollection {
       properties: { ...feature.properties, layer_name: layer.name, layer_date: layer.snapshot_date },
     })),
   )
-  return { type: 'FeatureCollection', features: [...features, ...arrowheads(features)] }
+  return { type: 'FeatureCollection', features: [...features, ...arrowheads(features), ...tacticalShapes(features)] }
 }
 
 // Runs once, after the map has loaded: loads the icons and creates the empty map layers.
@@ -73,11 +75,13 @@ export async function setupShapeLayers(map: maplibregl.Map) {
   const images: [string, string, boolean][] = [
     ['fighting', fightingIcon, false],
     ['explosion', explosionIcon, false],
+    ['base', baseIcon, false], // a military site copied from the live map into a community map
     ['arrowhead', arrowheadIcon, true],
   ]
   for (const [name, url, sdf] of images) {
     const image = await map.loadImage(url)
-    if (!map.hasImage(name)) map.addImage(name, image.data, { sdf })
+    // The icons are 64 px; a bigger picture (the base's is 128 px) is shown at the same size
+    if (!map.hasImage(name)) map.addImage(name, image.data, { sdf, pixelRatio: image.data.width / 64 })
   }
 
   // 2. One source for all shapes (filled later by showShapes)
@@ -87,6 +91,8 @@ export async function setupShapeLayers(map: maplibregl.Map) {
   const firstLabelLayer = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
     // The width saved on the shape, else 1.5 for an area's border and 3 for a line
   const width = ['coalesce', ['get', 'stroke-width'], ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], 1.5, 3]]
+  // Thinner when zoomed out, the real width when zoomed in
+  const zoomWidth = ['interpolate', ['linear'], ['zoom'], 4, ['*', width, 0.4], 10, width] as any
 
   // 3. Areas: filled with their color
   map.addLayer(
@@ -109,12 +115,33 @@ export async function setupShapeLayers(map: maplibregl.Map) {
       id: 'shapes-line',
       type: 'line',
       source: 'shapes',
-      filter: ['match', ['geometry-type'], ['LineString', 'MultiLineString', 'Polygon', 'MultiPolygon'], true, false],
+      filter: [
+        'all',
+        ['match', ['geometry-type'], ['LineString', 'MultiLineString', 'Polygon', 'MultiPolygon'], true, false],
+        // Tactical lines: an axis is drawn as its wide arrow, a boundary by the dashed layer below
+        ['!', ['in', ['coalesce', ['get', 'tactical'], ''], ['literal', ['axis', 'boundary']]]],
+      ],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': ['coalesce', ['get', 'stroke'], ['get', 'fill'], DEFAULT_COLOR],
         'line-opacity': ['coalesce', ['get', 'stroke-opacity'], 1],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, ['*', width, 0.4], 10, width] as any,
+        'line-width': zoomWidth,
+      },
+    },
+    firstLabelLayer,
+  )
+
+  // 4b. Boundaries between units: dashed
+  map.addLayer(
+    {
+      id: 'shapes-boundaries',
+      type: 'line',
+      source: 'shapes',
+      filter: ['==', ['get', 'tactical'], 'boundary'],
+      paint: {
+        'line-color': ['coalesce', ['get', 'stroke'], DEFAULT_COLOR],
+        'line-width': zoomWidth,
+        'line-dasharray': [4, 2],
       },
     },
     firstLabelLayer,
@@ -143,7 +170,7 @@ export async function setupShapeLayers(map: maplibregl.Map) {
     id: 'shapes-icons',
     type: 'symbol',
     source: 'shapes',
-    filter: ['match', ['get', 'icon'], ['fighting', 'explosion', 'file'], true, false],
+    filter: ['match', ['get', 'icon'], ['fighting', 'explosion', 'file', 'base'], true, false],
     layout: {
       'icon-image': [
         'case',
@@ -168,7 +195,12 @@ export async function setupShapeLayers(map: maplibregl.Map) {
     type: 'symbol',
     source: 'shapes',
     minzoom: 7,
-    filter: ['all', ['!=', ['get', 'name'], null], ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false]],
+    filter: [
+      'all',
+      ['!=', ['get', 'name'], null],
+      ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false],
+      ['!=', ['get', 'tactical'], 'axis'],
+    ],
     layout: {
       'text-field': ['get', 'name'],
       'text-font': ['Noto Sans Regular'],
@@ -191,6 +223,22 @@ export async function setupShapeLayers(map: maplibregl.Map) {
       'text-max-width': 12,
     },
     paint: textStyle,
+  })
+
+  // 7b. Tactical labels: "PL Amber" at the ends of a phase line, "XX" in the middle of a boundary
+  map.addLayer({
+    id: 'shapes-tactical-labels',
+    type: 'symbol',
+    source: 'shapes',
+    minzoom: 5,
+    filter: ['has', 'tacticalLabel'],
+    layout: {
+      'text-field': ['get', 'tacticalLabel'],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': 13,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': '#ffffff', 'text-halo-color': ['get', 'color'], 'text-halo-width': 2 },
   })
 
   // 8. Click a shape → popup with its name and description

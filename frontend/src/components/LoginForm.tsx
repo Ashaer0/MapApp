@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { login } from '../api/admin'
-import { getErrorMessage } from '../api/client'
+import { getErrorMessage, type Role } from '../api/client'
 
 interface Props {
-  onLogin: (token: string) => void
+  onLogin: (token: string, role: Role) => void
 }
 
 export default function LoginForm({ onLogin }: Props) {
@@ -17,8 +17,8 @@ export default function LoginForm({ onLogin }: Props) {
     setError('')
     setLoading(true)
     try {
-      const token = await login(username, password)
-      onLogin(token)
+      const result = await login(username, password)
+      onLogin(result.token, result.role)
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -31,8 +31,8 @@ export default function LoginForm({ onLogin }: Props) {
       <div className="brand">
        Conflict Map
       </div>
-      <h2>Admin login</h2>
-      <p className="muted">Sign in to add and verify events.</p>
+      <h2>Team login</h2>
+      <p className="muted">Sign in with the account an admin gave you.</p>
 
       <label>
         Username

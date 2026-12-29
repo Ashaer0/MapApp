@@ -115,7 +115,8 @@ export async function insertEvent(
 export async function saveLayerVersion(
   client: PoolClient,
   name: string,
-  sideId: number,
+  sideId: number | null, // null = a layer without a side: then countryCode is its country
+  countryCode: string | null,
   snapshotDate: string,
   geojson: FeatureCollection,
   createdBy: number,
@@ -127,14 +128,15 @@ export async function saveLayerVersion(
 
   if (rows[0]) {
     await client.query('DELETE FROM map_layer_features WHERE layer_id = $1', [rows[0].id]);
-    await client.query('UPDATE map_layers SET created_by = $1 WHERE id = $2', [createdBy, rows[0].id]);
+    // updated_at: new shapes, so a new address for the timeline (see timeline.sql)
+    await client.query('UPDATE map_layers SET created_by = $1, updated_at = now() WHERE id = $2', [createdBy, rows[0].id]);
     await saveShapes(client, rows[0].id, geojson);
     return true;
   }
 
   const inserted = await client.query<{ id: number }>(
-    'INSERT INTO map_layers (name, side_id, snapshot_date, created_by) VALUES ($1, $2, $3, $4) RETURNING id',
-    [name, sideId, snapshotDate, createdBy],
+    'INSERT INTO map_layers (name, side_id, country_code, snapshot_date, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    [name, sideId, sideId === null ? countryCode : null, snapshotDate, createdBy],
   );
   await saveShapes(client, inserted.rows[0].id, geojson);
   return false;

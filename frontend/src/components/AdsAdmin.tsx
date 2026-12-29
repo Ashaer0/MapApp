@@ -1,125 +1,188 @@
 import { useEffect, useState } from 'react'
-import {
-  createAd,
-  deleteAd,
-  fetchAdminAds,
-  FORMAT_LABELS,
-  guessFromCode,
-  PLACEMENT_LABELS,
-  PLACEMENTS_FOR,
-  setAdEnabled,
-  updateAd,
-} from '../api/ads'
+import { createAd, deleteAd, fetchAdminAds, setAdEnabled, updateAd } from '../api/ads'
 import { getErrorMessage, isUnauthorized } from '../api/client'
-import { BannerFrame } from './Ads'
-import type { AdDevice, AdFormat, AdPlacement, AdUnit, AdUnitInput } from '../types'
+import { AdFrame } from './Ads'
+import type { AdDevice, AdFormat, AdUnit, AdZone } from '../types'
 
 interface Props {
   onLoggedOut: () => void
 }
 
-const FORMATS = Object.keys(FORMAT_LABELS) as AdFormat[]
-const PLACEMENTS = Object.keys(PLACEMENT_LABELS) as AdPlacement[]
-const DEVICE_LABELS: Record<AdDevice, string> = { all: 'All devices', desktop: 'Computers only', mobile: 'Phones only' }
+// The places on the site where ads can go, in the order of the list
+const ZONES: { value: AdZone; label: string; hint: string }[] = [
+  { value: 'site_global', label: 'Whole site', hint: 'Loaded once on every page. For pop-unders, social bars and scripts that place themselves.' },
+  { value: 'sidebar', label: 'Side panel', hint: 'At the bottom of the white panel on the left of the map (320 px wide: 300x250 or a native banner).' },
+  { value: 'map_bottom', label: 'Bottom of the map', hint: 'Floats at the bottom of the map; visitors can close it. 728x90 or 468x60 on computers, 320x50 on phones.' },
+  { value: 'article_top', label: 'Article: under the title', hint: 'Between the title and the text of every article.' },
+  { value: 'article_bottom', label: 'Article: after the text', hint: 'After the text of every article, before "More articles".' },
+]
 
-const EMPTY: AdUnitInput = {
-  name: '',
-  format: 'banner',
-  placement: 'side_panel',
-  code: '',
-  width: null,
-  height: null,
-  device: 'all',
-  enabled: true,
-  sort: 0,
+const FORMATS: { value: AdFormat; label: string }[] = [
+  { value: 'banner', label: 'Banner' },
+  { value: 'native', label: 'Native banner' },
+  { value: 'social_bar', label: 'Social bar' },
+  { value: 'popunder', label: 'Popunder' },
+  { value: 'smartlink', label: 'Smartlink' },
+  { value: 'custom', label: 'Other code' },
+]
+
+const DEVICES: { value: AdDevice; label: string }[] = [
+  { value: 'all', label: 'All devices' },
+  { value: 'desktop', label: 'Computers only' },
+  { value: 'mobile', label: 'Phones only' },
+]
+
+// Quick start: the usual Adsterra units, with their size and a good zone
+const PRESETS: { label: string; format: AdFormat; zone: AdZone; device: AdDevice; width?: number; height?: number }[] = [
+  { label: 'Popunder', format: 'popunder', zone: 'site_global', device: 'all' },
+  { label: 'Social Bar', format: 'social_bar', zone: 'site_global', device: 'all' },
+  { label: 'Native Banner', format: 'native', zone: 'article_bottom', device: 'all' },
+  { label: 'Smartlink', format: 'smartlink', zone: 'sidebar', device: 'all' },
+  { label: 'Banner 728x90', format: 'banner', zone: 'map_bottom', device: 'desktop', width: 728, height: 90 },
+  { label: 'Banner 468x60', format: 'banner', zone: 'article_top', device: 'desktop', width: 468, height: 60 },
+  { label: 'Banner 320x50', format: 'banner', zone: 'map_bottom', device: 'mobile', width: 320, height: 50 },
+  { label: 'Banner 300x250', format: 'banner', zone: 'sidebar', device: 'all', width: 300, height: 250 },
+  { label: 'Banner 160x600', format: 'banner', zone: 'sidebar', device: 'desktop', width: 160, height: 600 },
+  { label: 'Banner 160x300', format: 'banner', zone: 'sidebar', device: 'desktop', width: 160, height: 300 },
+]
+
+const GLOBAL_FORMATS: AdFormat[] = ['popunder', 'social_bar']
+const BOX_FORMATS: AdFormat[] = ['banner', 'native', 'smartlink']
+
+// The zones a format may use (the backend checks the same)
+function zonesFor(format: AdFormat) {
+  if (GLOBAL_FORMATS.includes(format)) return ZONES.filter((z) => z.value === 'site_global')
+  if (BOX_FORMATS.includes(format)) return ZONES.filter((z) => z.value !== 'site_global')
+  return ZONES
 }
 
-// What each kind is, for the form
-const FORMAT_HINTS: Record<AdFormat, string> = {
-  popunder: 'Opens the advertiser in a new tab behind the site, at most once in a while. Runs on every page.',
-  social_bar: 'A small notification-style ad in the corner of the screen. Runs on every page.',
-  native: 'Ads that look like a list of articles. Shown in the place you choose.',
-  banner: 'A picture ad of a fixed size. Shown in the place you choose. Pick a size that fits it: 300x250 or 320x50 in the side panel, 728x90 or 468x60 at the bottom of the map, 160x600 beside articles.',
-  smartlink: 'Only a link: shown as a small "Sponsored" link. Paste the address, not code.',
-}
+const formatLabel = (f: AdFormat) => FORMATS.find((x) => x.value === f)?.label ?? f
+const deviceLabel = (d: AdDevice) => DEVICES.find((x) => x.value === d)?.label ?? d
 
-// The Ads tab: the ad units from the ad network (Adsterra → GET CODE) and where each one shows on the site.
+// The Ads tab: every ad unit, grouped by the zone it shows in.
+// Paste the code from the ad network ("Get code"), choose where it goes, switch it on or off.
 export default function AdsAdmin({ onLoggedOut }: Props) {
-  const [ads, setAds] = useState<AdUnit[]>([])
+  const [units, setUnits] = useState<AdUnit[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [editing, setEditing] = useState<number | 'new' | null>(null) // the unit in the form
-  const [form, setForm] = useState<AdUnitInput>(EMPTY)
-  const [preview, setPreview] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [closed, setClosed] = useState<Set<AdZone>>(new Set()) // zones folded by the admin
+  const [previewId, setPreviewId] = useState<number | null>(null)
+
+  // The form. formOpen = false → the list. editingId = null → a new unit
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [name, setName] = useState('')
+  const [format, setFormat] = useState<AdFormat>('banner')
+  const [zone, setZone] = useState<AdZone>('sidebar')
+  const [device, setDevice] = useState<AdDevice>('all')
+  const [code, setCode] = useState('')
+  const [linkText, setLinkText] = useState('')
+  const [width, setWidth] = useState('')
+  const [height, setHeight] = useState('')
+  const [networkId, setNetworkId] = useState('')
+  const [enabled, setEnabled] = useState(true)
+  const [sortOrder, setSortOrder] = useState('0')
+  const [showPreview, setShowPreview] = useState(false)
+
   const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   function handleError(err: unknown) {
     if (isUnauthorized(err)) onLoggedOut()
     else setError(getErrorMessage(err))
   }
 
+  async function load() {
+    try {
+      setUnits(await fetchAdminAds())
+    } catch (err) {
+      handleError(err)
+    } finally {
+      setLoaded(true)
+    }
+  }
+
   useEffect(() => {
     fetchAdminAds()
-      .then((list) => {
-        setAds(list)
-        setLoaded(true)
-      })
-      .catch(handleError)
-  }, [])
+      .then(setUnits)
+      .catch((err) => (isUnauthorized(err) ? onLoggedOut() : setError(getErrorMessage(err))))
+      .finally(() => setLoaded(true))
+  }, [onLoggedOut])
 
-  function openForm(ad: AdUnit | null) {
-    setError('')
+  // ---------- The form ----------
+
+  function fillForm(u: Partial<AdUnit> & { format: AdFormat; zone: AdZone }) {
+    setName(u.name ?? '')
+    setFormat(u.format)
+    setZone(u.zone)
+    setDevice(u.device ?? 'all')
+    setCode(u.code ?? '')
+    setLinkText(u.link_text ?? '')
+    setWidth(u.width ? String(u.width) : '')
+    setHeight(u.height ? String(u.height) : '')
+    setNetworkId(u.network_id ?? '')
+    setEnabled(u.enabled ?? true)
+    setSortOrder(String(u.sort_order ?? 0))
+    setShowPreview(false)
     setMessage('')
-    setPreview(false)
-    setEditing(ad ? ad.id : 'new')
-    setForm(ad ? { ...ad } : EMPTY)
+    setError('')
+    setFormOpen(true)
+    window.scrollTo({ top: 0 })
   }
 
-  function set<K extends keyof AdUnitInput>(key: K, value: AdUnitInput[K]) {
-    setForm((f) => {
-      const next = { ...f, [key]: value }
-      // A new kind: keep the place if it allows it, or take its first one
-      if (key === 'format' && !PLACEMENTS_FOR[next.format].includes(next.placement)) next.placement = PLACEMENTS_FOR[next.format][0]
-      return next
-    })
+  // Add: an empty unit, in the zone whose "+ Ad unit" was clicked
+  function startAdd(inZone: AdZone = 'sidebar') {
+    setEditingId(null)
+    fillForm({ format: inZone === 'site_global' ? 'popunder' : 'banner', zone: inZone })
   }
 
-  // Pasting the code fills in the kind and the size when the code shows them
-  function pasteCode(code: string) {
-    setForm((f) => {
-      const guess = guessFromCode(code)
-      const next = { ...f, code }
-      if (guess.format && f.code.trim() === '') {
-        next.format = guess.format
-        if (!PLACEMENTS_FOR[next.format].includes(next.placement)) next.placement = PLACEMENTS_FOR[next.format][0]
-      }
-      if (guess.width) next.width = guess.width
-      if (guess.height) next.height = guess.height
-      if (!f.name.trim() && guess.format) {
-        next.name = guess.format === 'banner' && guess.width ? `Banner ${guess.width}x${guess.height}` : FORMAT_LABELS[guess.format]
-      }
-      return next
-    })
-    setPreview(false)
+  function startEdit(u: AdUnit) {
+    setEditingId(u.id)
+    fillForm(u)
   }
 
-  async function save(e: React.FormEvent) {
+  // A preset fills the type, size and a good zone (the code is still pasted by the admin)
+  function applyPreset(label: string) {
+    const p = PRESETS.find((x) => x.label === label)
+    if (!p) return
+    if (name.trim() === '') setName(p.label)
+    setFormat(p.format)
+    setZone(p.zone)
+    setDevice(p.device)
+    setWidth(p.width ? String(p.width) : '')
+    setHeight(p.height ? String(p.height) : '')
+  }
+
+  // A new format may not be allowed in the chosen zone: move to the first allowed one
+  function changeFormat(f: AdFormat) {
+    setFormat(f)
+    const allowed = zonesFor(f)
+    if (!allowed.some((z) => z.value === zone)) setZone(allowed[0].value)
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setError('')
     setMessage('')
+    setError('')
     setBusy(true)
+    const input = {
+      name: name.trim(),
+      format,
+      zone,
+      device,
+      code: code.trim(),
+      link_text: linkText.trim(),
+      width: width ? Number(width) : null,
+      height: height ? Number(height) : null,
+      network_id: networkId.trim(),
+      enabled,
+      sort_order: Number(sortOrder) || 0,
+    }
     try {
-      if (editing === 'new') {
-        const saved = await createAd(form)
-        setAds((list) => [...list, saved])
-        setMessage(`"${saved.name}" added.`)
-      } else if (editing !== null) {
-        const saved = await updateAd(editing, form)
-        setAds((list) => list.map((a) => (a.id === saved.id ? saved : a)))
-        setMessage(`"${saved.name}" saved.`)
-      }
-      setEditing(null)
+      const saved = editingId === null ? await createAd(input) : await updateAd(editingId, input)
+      setMessage(`${editingId === null ? 'Added' : 'Saved'} "${saved.name}". Visitors see the change within a minute.`)
+      await load()
+      setFormOpen(false)
     } catch (err) {
       handleError(err)
     } finally {
@@ -127,220 +190,334 @@ export default function AdsAdmin({ onLoggedOut }: Props) {
     }
   }
 
-  async function toggle(ad: AdUnit) {
+  async function toggle(u: AdUnit) {
+    setMessage('')
     setError('')
     try {
-      await setAdEnabled(ad.id, !ad.enabled)
-      setAds((list) => list.map((a) => (a.id === ad.id ? { ...a, enabled: !ad.enabled } : a)))
+      const saved = await setAdEnabled(u.id, !u.enabled)
+      setUnits((list) => list.map((x) => (x.id === saved.id ? saved : x)))
     } catch (err) {
       handleError(err)
     }
   }
 
-  async function remove(ad: AdUnit) {
-    if (!window.confirm(`Delete "${ad.name}"? To stop it for a while, turn it off instead.`)) return
+  async function remove(u: AdUnit) {
+    if (!window.confirm(`Delete the ad unit "${u.name}"? Its code is lost (you can copy it again from the ad network).`)) return
+    setMessage('')
     setError('')
     try {
-      await deleteAd(ad.id)
-      setAds((list) => list.filter((a) => a.id !== ad.id))
-      if (editing === ad.id) setEditing(null)
+      await deleteAd(u.id)
+      setUnits((list) => list.filter((x) => x.id !== u.id))
     } catch (err) {
       handleError(err)
     }
   }
 
-  // The list in the order of the site's places
-  const sorted = [...ads].sort(
-    (a, b) => PLACEMENTS.indexOf(a.placement) - PLACEMENTS.indexOf(b.placement) || a.sort - b.sort || a.id - b.id,
-  )
-  const onCount = ads.filter((a) => a.enabled).length
-  const isLink = form.format === 'smartlink'
-  const canPreview = (form.format === 'banner' && form.width && form.height) || form.format === 'native'
+  const isGlobal = GLOBAL_FORMATS.includes(format) || zone === 'site_global'
 
-  return (
-    <div className="card wide">
-      <div className="list-header">
-        <h2>Ads</h2>
-        {editing === null && (
-          <button className="btn" onClick={() => openForm(null)}>
-            Add ad unit
+  if (formOpen) {
+    const zoneHint = ZONES.find((z) => z.value === zone)?.hint
+    return (
+      <div className="stack">
+        <div className="card back-row">
+          <button type="button" className="btn btn-small btn-ghost" onClick={() => setFormOpen(false)}>
+            ← Back to ads
           </button>
-        )}
-      </div>
-      <p className="hint">
-        In Adsterra, open Websites → GET CODE next to a unit, copy the code and paste it here, then choose where it shows. Changes reach
-        visitors within a minute.
-      </p>
+        </div>
 
-      {error && <p className="error">{error}</p>}
-      {message && <p className="success">{message}</p>}
+        <form className="card" onSubmit={handleSubmit}>
+          <h2>{editingId === null ? 'Add an ad unit' : 'Edit ad unit'}</h2>
+          <p className="muted">Copy the code from your ad network ("Get code" in Adsterra) and choose where it shows.</p>
 
-      {editing !== null && (
-        <form className="ad-form" onSubmit={save}>
-          <h3 className="ad-form-title">{editing === 'new' ? 'New ad unit' : 'Edit ad unit'}</h3>
-
-          <label>
-            {isLink ? 'Smartlink address' : 'Ad code (from GET CODE)'}
-            <textarea
-              value={form.code}
-              onChange={(e) => pasteCode(e.target.value)}
-              rows={isLink ? 2 : 7}
-              spellCheck={false}
-              dir="ltr"
-              style={{ fontFamily: 'monospace', fontSize: 12 }}
-              placeholder={isLink ? 'https://…' : '<script type="text/javascript"> … </script>'}
-              required
-            />
-          </label>
-
-          <div className="ad-form-row">
+          {editingId === null && (
             <label>
-              Kind
-              <select value={form.format} onChange={(e) => set('format', e.target.value as AdFormat)}>
+              Start from (optional)
+              <select value="" onChange={(e) => applyPreset(e.target.value)}>
+                <option value="">Choose a usual unit…</option>
+                {PRESETS.map((p) => (
+                  <option key={p.label} value={p.label}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <div className="row">
+            <label>
+              Name
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="Banner 728x90" required />
+            </label>
+            <label>
+              Id in the ad network (optional)
+              <input value={networkId} onChange={(e) => setNetworkId(e.target.value)} maxLength={40} placeholder="32996893" />
+            </label>
+          </div>
+
+          <div className="row">
+            <label>
+              Type
+              <select value={format} onChange={(e) => changeFormat(e.target.value as AdFormat)}>
                 {FORMATS.map((f) => (
-                  <option key={f} value={f}>
-                    {FORMAT_LABELS[f]}
+                  <option key={f.value} value={f.value}>
+                    {f.label}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Name (only for you)
-              <input value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={100} required />
-            </label>
-          </div>
-          <p className="hint">{FORMAT_HINTS[form.format]}</p>
-
-          <div className="ad-form-row">
-            <label>
-              Where it shows
-              <select value={form.placement} onChange={(e) => set('placement', e.target.value as AdPlacement)}>
-                {PLACEMENTS_FOR[form.format].map((p) => (
-                  <option key={p} value={p}>
-                    {PLACEMENT_LABELS[p]}
+              Where
+              <select value={zone} onChange={(e) => setZone(e.target.value as AdZone)}>
+                {zonesFor(format).map((z) => (
+                  <option key={z.value} value={z.value}>
+                    {z.label}
                   </option>
                 ))}
               </select>
             </label>
             <label>
               Devices
-              <select value={form.device} onChange={(e) => set('device', e.target.value as AdDevice)}>
-                {(Object.keys(DEVICE_LABELS) as AdDevice[]).map((d) => (
-                  <option key={d} value={d}>
-                    {DEVICE_LABELS[d]}
+              <select value={device} onChange={(e) => setDevice(e.target.value as AdDevice)}>
+                {DEVICES.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
                   </option>
                 ))}
               </select>
             </label>
           </div>
+          {zoneHint && <p className="hint">{zoneHint}</p>}
 
-          <div className="ad-form-row">
-            {form.format === 'banner' && (
-              <>
+          {format === 'smartlink' ? (
+            <div className="row">
+              <label>
+                Link
+                <input type="url" value={code} onChange={(e) => setCode(e.target.value)} maxLength={2000} placeholder="https://…" required />
+              </label>
+              <label>
+                Text of the link
+                <input value={linkText} onChange={(e) => setLinkText(e.target.value)} maxLength={100} placeholder="Sponsored link" />
+              </label>
+            </div>
+          ) : (
+            <label>
+              Code
+              <textarea
+                className="code-input"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                rows={8}
+                maxLength={20000}
+                spellCheck={false}
+                dir="ltr"
+                placeholder={'<script type="text/javascript">…</script>'}
+                required
+              />
+            </label>
+          )}
+
+          {!isGlobal && format !== 'smartlink' && (
+            <>
+              <div className="row">
                 <label>
                   Width (px)
-                  <input type="number" min={1} max={2000} value={form.width ?? ''} onChange={(e) => set('width', e.target.value ? Number(e.target.value) : null)} required />
+                  <input type="number" min={1} max={2000} value={width} onChange={(e) => setWidth(e.target.value)} placeholder="auto" />
                 </label>
                 <label>
                   Height (px)
-                  <input type="number" min={1} max={2000} value={form.height ?? ''} onChange={(e) => set('height', e.target.value ? Number(e.target.value) : null)} required />
+                  <input type="number" min={1} max={2000} value={height} onChange={(e) => setHeight(e.target.value)} placeholder="auto" />
                 </label>
-              </>
-            )}
-            <label>
-              Order (several in one place: smaller first)
-              <input type="number" value={form.sort} onChange={(e) => set('sort', Number(e.target.value) || 0)} />
-            </label>
-          </div>
+                <label>
+                  Order in the zone
+                  <input type="number" min={-1000} max={1000} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
+                </label>
+              </div>
+              <p className="hint">Banners: the size of the banner (728 × 90…). Native banners: leave empty, the box grows to fit.</p>
+            </>
+          )}
 
           <label className="bulk-check">
-            <input type="checkbox" checked={form.enabled} onChange={(e) => set('enabled', e.target.checked)} />
-            On (shown to visitors)
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            Active (shown to visitors)
           </label>
 
-          {canPreview && form.code.trim() && (
-            <div>
-              <button type="button" className="btn btn-small btn-ghost" onClick={() => setPreview((p) => !p)}>
-                {preview ? 'Hide preview' : 'Preview'}
+          {/* Preview of what visitors will see. Not for pop-unders: it would open one here. */}
+          {!isGlobal && code.trim() !== '' && (
+            <div className="ad-preview">
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => setShowPreview((v) => !v)}>
+                {showPreview ? 'Hide preview' : 'Preview'}
               </button>
-              {preview && (
-                <div className="ad-preview">
-                  {/* In a closed frame: the ad's code never runs inside the admin page */}
-                  <BannerFrame code={form.code} width={form.format === 'banner' ? form.width! : 600} height={form.format === 'banner' ? form.height! : 300} />
+              {showPreview && (
+                <div className="ad-preview-box">
+                  <AdFrame
+                    key={code}
+                    unit={{ format, code, link_text: linkText, width: width ? Number(width) : null, height: height ? Number(height) : null }}
+                  />
                 </div>
               )}
             </div>
           )}
+          {isGlobal && <p className="hint">Whole-site codes are not shown to a logged-in admin. Log out (or use a private window) to see them on the site.</p>}
 
-          <div className="list-controls">
+          {error && <p className="error">{error}</p>}
+
+          <div className="row">
             <button className="btn" type="submit" disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
+              {busy ? 'Saving…' : editingId === null ? 'Add ad unit' : 'Save changes'}
             </button>
-            <button className="btn btn-ghost" type="button" onClick={() => setEditing(null)} disabled={busy}>
+            <button className="btn btn-ghost" type="button" onClick={() => setFormOpen(false)}>
               Cancel
             </button>
           </div>
         </form>
-      )}
+      </div>
+    )
+  }
 
-      {!loaded && !error && <p className="muted-line">Loading ads…</p>}
-      {loaded && ads.length === 0 && editing === null && <p className="muted-line">No ad units yet. Add one with "Add ad unit".</p>}
+  // ---------- The list: one group per zone ----------
 
-      {sorted.length > 0 && (
-        <>
-          <p className="muted-line">
-            {ads.length} {ads.length === 1 ? 'unit' : 'units'}, {onCount} on
-          </p>
-          <div className="base-table-wrap">
-            <table className="base-table ad-table">
-              <thead>
-                <tr>
-                  <th>Ad unit</th>
-                  <th>Kind</th>
-                  <th>Where</th>
-                  <th>Devices</th>
-                  <th>Status</th>
-                  <th className="col-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.map((ad) => (
-                  <tr key={ad.id} className={ad.enabled ? undefined : 'row-hidden'}>
-                    <td>
-                      {ad.name}
-                      <div className="row-sub">#{ad.id}</div>
-                    </td>
-                    <td className="nowrap">
-                      {FORMAT_LABELS[ad.format]}
-                      {ad.width && ad.height ? ` ${ad.width}x${ad.height}` : ''}
-                    </td>
-                    <td>{PLACEMENT_LABELS[ad.placement]}</td>
-                    <td className="nowrap">{DEVICE_LABELS[ad.device]}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className={ad.enabled ? 'badge confirmed ad-toggle' : 'badge ad-toggle'}
-                        title={ad.enabled ? 'Click to turn off' : 'Click to turn on'}
-                        onClick={() => toggle(ad)}
-                      >
-                        {ad.enabled ? 'Active' : 'Off'}
-                      </button>
-                    </td>
-                    <td className="col-actions nowrap">
-                      <button className="btn btn-small btn-ghost" onClick={() => openForm(ad)}>
-                        Edit
-                      </button>
-                      <button className="btn btn-small btn-danger" onClick={() => remove(ad)}>
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+  function toggleZone(z: AdZone) {
+    setClosed((old) => {
+      const next = new Set(old)
+      if (next.has(z)) next.delete(z)
+      else next.add(z)
+      return next
+    })
+  }
+
+  const activeCount = units.filter((u) => u.enabled).length
+
+  return (
+    <div className="card wide">
+      <div className="list-header">
+        <h2>
+          Ads ({activeCount} active of {units.length})
+        </h2>
+        <div className="list-controls">
+          <button className="btn btn-small" onClick={() => startAdd()}>
+            Add ad unit
+          </button>
+        </div>
+      </div>
+
+      {message && <p className="success">{message}</p>}
+      {error && <p className="error">{error}</p>}
+      {loaded && units.length === 0 && !error && <p className="muted-line">No ad units yet. Add the first one with the code from your ad network.</p>}
+
+      <div className="base-groups">
+        {ZONES.map((z) => {
+          const list = units.filter((u) => u.zone === z.value)
+          const isOpen = !closed.has(z.value)
+          const active = list.filter((u) => u.enabled).length
+          return (
+            <div key={z.value}>
+              <div className="base-group ad-zone-head">
+                <button type="button" className="base-group-head" aria-expanded={isOpen} onClick={() => toggleZone(z.value)}>
+                  <span className="base-group-arrow">{isOpen ? '▾' : '▸'}</span>
+                  <span className="base-group-title">{z.label}</span>
+                  <span className="muted">
+                    {list.length === 0 ? 'empty' : `${active} active / ${list.length}`}
+                  </span>
+                </button>
+                <button type="button" className="btn btn-small btn-ghost" onClick={() => startAdd(z.value)}>
+                  + Ad unit
+                </button>
+              </div>
+              {isOpen && (
+                <>
+                  <p className="hint ad-zone-hint">{z.hint}</p>
+                  {list.length > 0 && (
+                    <div className="base-table-wrap">
+                      <table className="base-table ad-table">
+                        <thead>
+                          <tr>
+                            <th>Ad unit</th>
+                            <th>Type</th>
+                            <th>Size</th>
+                            <th>Devices</th>
+                            <th>Network id</th>
+                            <th>Status</th>
+                            <th className="col-actions">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {list.map((u) => (
+                            <AdRow
+                              key={u.id}
+                              unit={u}
+                              previewOpen={previewId === u.id}
+                              onPreview={() => setPreviewId((id) => (id === u.id ? null : u.id))}
+                              onToggle={() => toggle(u)}
+                              onEdit={() => startEdit(u)}
+                              onDelete={() => remove(u)}
+                            />
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )
+        })}
+      </div>
     </div>
+  )
+}
+
+interface RowProps {
+  unit: AdUnit
+  previewOpen: boolean
+  onPreview: () => void
+  onToggle: () => void
+  onEdit: () => void
+  onDelete: () => void
+}
+
+function AdRow({ unit: u, previewOpen, onPreview, onToggle, onEdit, onDelete }: RowProps) {
+  const canPreview = u.zone !== 'site_global'
+  return (
+    <>
+      <tr className={u.enabled ? undefined : 'row-off'}>
+        <td>{u.name}</td>
+        <td className="muted">{formatLabel(u.format)}</td>
+        <td className="muted nowrap">{u.width && u.height ? `${u.width}×${u.height}` : u.format === 'smartlink' ? 'link' : 'auto'}</td>
+        <td className="muted nowrap">{deviceLabel(u.device)}</td>
+        <td className="muted">{u.network_id || '—'}</td>
+        <td>
+          <button
+            type="button"
+            className={u.enabled ? 'ad-status on' : 'ad-status'}
+            title={u.enabled ? 'Shown to visitors. Click to switch off.' : 'Not shown. Click to switch on.'}
+            onClick={onToggle}
+          >
+            {u.enabled ? 'Active' : 'Off'}
+          </button>
+        </td>
+        <td className="col-actions nowrap">
+          {canPreview && (
+            <button className="btn btn-small btn-ghost" onClick={onPreview}>
+              {previewOpen ? 'Hide' : 'Preview'}
+            </button>
+          )}
+          <button className="btn btn-small btn-ghost" onClick={onEdit}>
+            Edit
+          </button>
+          <button className="btn btn-small btn-danger" onClick={onDelete}>
+            Delete
+          </button>
+        </td>
+      </tr>
+      {previewOpen && (
+        <tr className="ad-preview-row">
+          <td colSpan={7}>
+            <div className="ad-preview-box">
+              <AdFrame unit={u} />
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   )
 }

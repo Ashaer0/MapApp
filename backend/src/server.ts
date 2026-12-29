@@ -4,11 +4,14 @@ import { db, checkDbConnection } from './config/db';
 import { startTelegramAlerts } from './listeners/telegramAlerts';
 import { startNewsFeeds } from './listeners/newsFeeds';
 import { startSeaFires } from './listeners/seaFires';
+import { startLandFires } from './listeners/landFires';
+import { loadEmailSettings } from './utils/mailer';
 
 async function start() {
   try {
     await checkDbConnection();
     console.log('Database connected');
+    await loadEmailSettings(); // the email settings saved in the admin panel
   } catch (err) {
     console.error('Could not connect to the database:', err);
     process.exit(1);
@@ -27,6 +30,8 @@ async function start() {
 
   // Fires at sea seen by satellite (NASA FIRMS). Off without FIRMS_MAP_KEY. Its errors are caught inside too.
   startSeaFires();
+  // Fires on land seen by satellite (same key). Off without FIRMS_MAP_KEY.
+  startLandFires();
 
   const shutdown = (signal: string) => {
     console.log(`${signal} received, shutting down`);

@@ -96,7 +96,7 @@ export default function MapScreen() {
   const shownLayers = useMemo(
     () =>
       layers
-        .filter((l) => inCountry(l.country_code, country) && !hiddenSides.includes(l.side_id) && !hiddenLayers.includes(l.name))
+        .filter((l) => inCountry(l.country_code, country) && (l.side_id === null || !hiddenSides.includes(l.side_id)) && !hiddenLayers.includes(l.name))
         .map((l) => ({ ...l, geojson: { ...l.geojson, features: l.geojson.features.filter((f) => keepShape(f, shown)) } })),
     [layers, country, hiddenSides, hiddenLayers, shown],
   )

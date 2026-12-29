@@ -7,6 +7,9 @@ import {
   TerraDrawPointMode,
   TerraDrawPolygonMode,
   TerraDrawSelectMode,
+  TerraDrawRectangleMode,
+  TerraDrawCircleMode,
+  TerraDrawFreehandMode,
   TerraDrawModeUndoRedo,
   TerraDrawSessionUndoRedo,
   TerraDrawUndoRedoKeyboardShortcuts,
@@ -18,7 +21,7 @@ import { DEFAULT_COLOR } from './shapesLayer'
 
 // Colors of the dots that stand for icons while editing
 // While editing, pins are dots: the color tells which icon they have (file = an icon from a KMZ)
-const ICON_COLORS: Record<string, HexColor> = { fighting: '#c81e28', explosion: '#f56e14', text: '#ffffff', file: '#4fc3f7' }
+const ICON_COLORS: Record<string, HexColor> = { fighting: '#c81e28', explosion: '#f56e14', text: '#ffffff', file: '#4fc3f7', base: '#1d2329' }
 
 // Read a color / number from a shape, or use a default
 function color(f: GeoJSONStoreFeatures, key: string, fallback = DEFAULT_COLOR): HexColor {
@@ -44,6 +47,22 @@ const HANDLES = {
   midPointOutlineWidth: 1,
 }
 
+// The look of areas drawn with the rectangle / circle / freehand tools, before they become normal areas
+const TOOL_AREA = { fillColor: DEFAULT_COLOR as HexColor, fillOpacity: 0.35, outlineColor: DEFAULT_COLOR as HexColor, outlineWidth: 1.5 }
+// Helper shapes (selection box, measured area): yellow, see-through
+const HELPER_AREA = { fillColor: '#ffd400' as HexColor, fillOpacity: 0.15, outlineColor: '#ffd400' as HexColor, outlineWidth: 2 }
+
+// Modes whose shapes become normal areas when finished, and helper modes whose shapes are removed
+export const AREA_TOOL_MODES = ['rectangle', 'circle', 'freehand']
+export const HELPER_MODES = ['select-box', 'measure-area', 'split-line']
+
+// Snapping (like QGIS): new corners stick to the corners and borders of the other shapes, so areas touch without gaps
+export function setSnapping(draw: TerraDraw, on: boolean) {
+  const snapping = { toCoordinate: on, toLine: on }
+  draw.updateModeOptions<typeof TerraDrawPolygonMode>('polygon', { snapping })
+  draw.updateModeOptions<typeof TerraDrawLineStringMode>('linestring', { snapping })
+}
+
 // Creates the drawing tool on the map. Shapes are drawn in their own colors.
 export function createDraw(map: maplibregl.Map): TerraDraw {
   // Allowed while selected: move the shape, drag / add / delete its corners
@@ -58,6 +77,17 @@ export function createDraw(map: maplibregl.Map): TerraDraw {
       keyboardShortcuts: new TerraDrawUndoRedoKeyboardShortcuts(),
     },
     modes: [
+      // Extra ways to draw an area (GIS tools). What they draw becomes a normal area when finished (see MapEditor).
+      new TerraDrawRectangleMode({ styles: TOOL_AREA }),
+      new TerraDrawCircleMode({ styles: TOOL_AREA }),
+      new TerraDrawFreehandMode({ styles: TOOL_AREA }),
+      // Helper shapes of the GIS tools, removed as soon as they are finished (never saved):
+      //   select-box: a box that picks every shape it touches
+      //   measure-area: an area whose size is shown
+      //   split-line: a line that cuts the selected area in two
+      new TerraDrawRectangleMode({ modeName: 'select-box', styles: HELPER_AREA }),
+      new TerraDrawPolygonMode({ modeName: 'measure-area', styles: HELPER_AREA }),
+      new TerraDrawLineStringMode({ modeName: 'split-line', styles: { lineStringColor: '#ffd400' as HexColor, lineStringWidth: 3 } }),
       new TerraDrawPolygonMode({
         styles: {
           fillColor: (f) => color(f, 'fill'),
@@ -117,10 +147,14 @@ export function toDrawFeatures(features: Feature[], newId: () => string | number
 const HELPER_PROPERTIES = ['midPoint', 'selectionPoint', 'coordinatePoint', 'closingPoint', 'snappingPoint', 'currentlyDrawing']
 
 export function fromDraw(snapshot: GeoJSONStoreFeatures[]): Feature[] {
+  return editableShapes(snapshot).map((f) => ({ type: 'Feature', geometry: f.geometry, properties: f.properties }))
+}
+
+// The layer's own shapes in the editor (areas, lines, pins), without the GIS tools' helper shapes
+export function editableShapes(snapshot: GeoJSONStoreFeatures[]): GeoJSONStoreFeatures[] {
   return snapshot
     .filter((f) => ['polygon', 'linestring', 'point'].includes(f.properties.mode as string))
     .filter((f) => !HELPER_PROPERTIES.some((key) => f.properties[key]))
-    .map((f) => ({ type: 'Feature', geometry: f.geometry, properties: f.properties }))
 }
 
 // Finish / cancel the shape being drawn, as if the admin pressed Enter / Escape on the map.

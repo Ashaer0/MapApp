@@ -1,37 +1,41 @@
-// Ads: units pasted from the ad network (e.g. Adsterra → "GET CODE") and where each one shows.
-// The same lists as the backend (backend/src/types/ads.types.ts).
+// Ad units: the code of an ad network and the place (zone) on the site where it shows.
 
-export type AdFormat = 'popunder' | 'social_bar' | 'native' | 'banner' | 'smartlink'
+export type AdFormat = 'banner' | 'native' | 'social_bar' | 'popunder' | 'smartlink' | 'custom'
+export type AdZone = 'site_global' | 'sidebar' | 'map_bottom' | 'article_top' | 'article_bottom'
 export type AdDevice = 'all' | 'desktop' | 'mobile'
-export type AdPlacement =
-  | 'global'
-  | 'side_panel'
-  | 'side_link'
-  | 'map_bottom'
-  | 'article_top'
-  | 'article_bottom'
-  | 'article_side'
-  | 'article_link'
-  | 'info_bottom'
 
-// What visitors get (GET /api/ads)
+// What visitors get (GET /api/ads): the enabled units only
 export interface PublicAdUnit {
   id: number
   format: AdFormat
-  placement: AdPlacement
-  code: string
+  zone: AdZone
+  device: AdDevice
+  code: string // HTML/JS from the network; for a smartlink: its URL
+  link_text: string | null
   width: number | null
   height: number | null
-  device: AdDevice
 }
 
-// What the admin sees (GET /api/ads/admin)
+// What the admin gets (GET /api/ads/admin)
 export interface AdUnit extends PublicAdUnit {
   name: string
+  network_id: string | null
   enabled: boolean
-  sort: number
+  sort_order: number
   created_at: string
   updated_at: string
 }
 
-export type AdUnitInput = Omit<AdUnit, 'id' | 'created_at' | 'updated_at'>
+export interface AdUnitInput {
+  name: string
+  format: AdFormat
+  zone: AdZone
+  device: AdDevice
+  code: string
+  link_text: string
+  width: number | null
+  height: number | null
+  network_id: string
+  enabled: boolean
+  sort_order: number
+}

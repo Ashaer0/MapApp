@@ -5,7 +5,7 @@ import type { Feature, Geometry, Position } from 'geojson';
 import { AppError } from './AppError';
 
 // The icons the map knows. 'text' = no icon, only the name written on the map.
-export const ICONS = ['fighting', 'explosion', 'text'];
+export const ICONS = ['fighting', 'explosion', 'text', 'base']; // base: a military site (copied from the live map's bases)
 
 const MAX_SHAPES = 5000;
 const MAX_POINTS = 200_000; // all coordinates together
@@ -110,6 +110,10 @@ export interface CleanShapes {
   icons: number; // icons + text labels
 }
 
+// Military drawings a line can be (tactical graphics), and the unit sizes a boundary can show
+const TACTICAL = ['axis', 'phase', 'boundary'];
+const ECHELON_MARKS = ['team', 'squad', 'section', 'platoon', 'company', 'battalion', 'regiment', 'brigade', 'division', 'corps', 'army', 'army_group'];
+
 // Keep only the properties the map uses. Everything else is dropped.
 function cleanProperties(p: Record<string, unknown>, geometry: Geometry) {
   const isLine = geometry.type === 'LineString' || geometry.type === 'MultiLineString';
@@ -120,12 +124,17 @@ function cleanProperties(p: Record<string, unknown>, geometry: Geometry) {
     ...(fileIconId !== null && { iconId: fileIconId }),
     name: cleanText(p.name)?.slice(0, 200) ?? null,
     description: cleanText(p.description)?.slice(0, 2000) ?? null,
+    layer: cleanText(p.layer)?.slice(0, 80) ?? null, // the layer it belongs to in a community map, e.g. "Bases" (the editor can delete a layer at once)
     stroke: readColor(p.stroke),
     'stroke-width': readNumber(p['stroke-width'], isLine ? 0.5 : 0, 20), // areas may have no border (0); lines need at least 0.5
     'stroke-opacity': readNumber(p['stroke-opacity'], 0, 1),
     fill: readColor(p.fill),
     'fill-opacity': readNumber(p['fill-opacity'], 0, 1),
     arrow: isLine && p.arrow === true, // lines only: draw an arrowhead at the end
+    // Lines only: a military drawing (see TACTICAL): axis of advance (a wide arrow), phase line, boundary
+    tactical: isLine && TACTICAL.includes(p.tactical as string) ? (p.tactical as string) : null,
+    echelon: isLine && ECHELON_MARKS.includes(p.echelon as string) ? (p.echelon as string) : null, // a boundary's size mark
+    'axis-width': isLine ? readNumber(p['axis-width'], 0.1, 100) : null, // an axis of advance's width in km
     icon: isPoint ? (fileIconId !== null ? 'file' : ICONS.includes(p.icon as string) ? (p.icon as string) : 'explosion') : null, // points only
   };
 }

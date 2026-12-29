@@ -1,22 +1,31 @@
+import { shareRoutes } from './routes/share.routes';
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import { routes } from './routes';
 import { AppError } from './utils/AppError';
 import multer from 'multer';
 
 export const app = express();
 
+// gzip every answer: map shapes (GeoJSON) get about 5–10× smaller, pictures are left alone (already compressed)
+app.use(compression());
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',').map((o) => o.trim()) }));
 app.use('/api/layers', express.json({ limit: '5mb' }));
-app.use('/api/history', express.json({ limit: '1mb' })); // a whole story at once: steps, movers, weapons
+app.use('/api/history', express.json({ limit: '1mb' }));
+app.use('/api/community/my/maps', express.json({ limit: '5mb' })); // a whole drawn map at once // a whole story at once: steps, movers, weapons
 app.use(express.json());
 
 app.use('/api', routes);
+// Share links for community maps, with the title and picture that X / Facebook / Telegram show
+app.use('/s', shareRoutes);
 
 // Error handler: must stay last. Returns JSON instead of an HTML stack trace.
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({ error: err.message });
+    // A short code the page can act on (e.g. "unverified": show "send the email again")
+    const code = (err.details as { code?: unknown } | undefined)?.code;
+    res.status(err.statusCode).json({ error: err.message, ...(typeof code === 'string' && { code }) });
     return;
   }
   if (err instanceof multer.MulterError) {

@@ -138,10 +138,10 @@ export interface NewSide {
 export interface MapLayer {
   id: number
   name: string // e.g. "Taiz front"
-  side_id: number
-  side_name: string // "Houthis"
-  side_color: string // "#A52714"
-  country_code: string // "YE" — comes from the side
+  side_id: number | null // null = a layer without a side
+  side_name: string | null // "Houthis"; null = no side
+  side_color: string // "#A52714"; grey for a layer without a side
+  country_code: string // "YE": from the side, or the layer's own country when it has no side
   snapshot_date: string // "2026-10-24"
   hidden?: boolean // the admin hid it from the public map (only in the admin's list)
   geojson: FeatureCollection
@@ -151,30 +151,52 @@ export interface MapLayer {
 export interface LayerVersion {
   id: number
   name: string
-  side_id: number
-  side_name: string
+  side_id: number | null // null = no side
+  side_name: string | null
   side_color: string
   country_code: string
   snapshot_date: string
   shape_count: number
   hidden: boolean // the admin hid this layer from the public map
   created_by_username: string
+  note: string | null // "what changed", written when saving
+  source: 'drawn' | 'upload' | 'restore' | null // how it was made
+  updated_at: string // when it was saved (ISO)
 }
 
-// What the admin sends to upload a layer.
+// A folder of a chosen KML / KMZ, before saving (POST /api/layers/import/folders)
+export interface UploadFolder {
+  index: number // sent back as the folder of a layer
+  name: string | null // the folder path, e.g. "Taiz / North"; null = the placemarks outside every folder
+  areas: number
+  lines: number
+  icons: number
+}
+
+// What the admin sends to upload a layer: the whole file as one layer (name), or one layer per folder (layers)
 export interface LayerImportInput {
   file: PickedFile
-  name: string
-  sideId: number
+  name?: string
+  layers?: { folder: number; name: string }[]
+  sideId: number | null // the side of new layers; null = no side: then country is needed
+  country: string
   date: string // "YYYY-MM-DD"
+  note?: string
+}
+
+// What an upload did: one entry per saved layer
+export interface LayerImportResult {
+  layers: (SaveLayerResult & { name: string })[]
 }
 
 // What the map editor sends (POST /api/layers).
 export interface SaveLayerInput {
   name: string
-  side_id: number
+  side_id: number | null // null = no side: then country is needed
+  country?: string
   date: string // "YYYY-MM-DD"
   features: Feature[]
+  note?: string
 }
 
 // What a save or upload did (POST /api/layers and /api/layers/import).
@@ -304,8 +326,7 @@ export interface PreviewFolder {
   // Air defence / radar pins: found in Weapons (their range shows), and the systems missing from it, e.g. { 'SA-2': 28 }
   systems: { linked: number; missing: Record<string, number> }
   countries: Record<string, number> // pins per country, e.g. { YE: 40, SA: 1 }
-  sideId: number | null
-  layerName: string
+  layerName: string // frontlines: the layer name (the folder's name). Every folder is a layer without a side.
 }
 
 export interface MapImportPreview {
@@ -319,7 +340,6 @@ export interface FolderChoice {
   action: FolderAction
   typeCode?: string
   fileCountry?: boolean
-  sideId?: number | null
   layerName?: string
   eventTypeId?: number | null
 }
@@ -370,3 +390,8 @@ export interface ArticleInput {
   cover_image_id: number | null
   status: ArticleStatus
 }
+
+// ---------- The team ----------
+
+// What a team member may do: writers do news and articles, editors also the map, admins everything
+export type Role = 'writer' | 'editor' | 'admin'

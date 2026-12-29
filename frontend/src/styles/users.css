@@ -1,0 +1,15 @@
+/* ---------- Admin: Users tab and My account ---------- */
+.role-badge { display: inline-block; padding: 1px 8px; margin-inline-end: 4px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.role-admin { background: rgba(229, 72, 77, 0.18); color: #ff8b8f; }
+.role-editor { background: rgba(62, 99, 221, 0.2); color: #9db1ff; }
+.role-writer { background: rgba(48, 164, 108, 0.2); color: #7fd8a8; }
+.role-off { background: rgba(255, 255, 255, 0.1); color: var(--muted); }
+.role-legend { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.users-table tr.off td { opacity: 0.55; }
+.users-actions { white-space: nowrap; }
+.users-actions .btn { margin-inline-end: 4px; }
+.role-choice { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 0; display: grid; gap: 6px; }
+.role-choice legend { padding: 0 4px; color: var(--muted); font-size: 13px; }
+.role-option { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 8px; cursor: pointer; }
+.role-option input { width: auto; margin-top: 3px; }
+.topbar-links .btn.active { background: var(--border); }
